@@ -19,6 +19,13 @@ public final class UiPath {
         this.graphics = graphics;
     }
 
+    /** A path that starts as {@code outline}, such as a rounded rectangle or an ellipse. */
+    UiPath(Graphics2D graphics, java.awt.Shape outline) {
+        this.graphics = graphics;
+        path.append(outline, false);
+        started = true;
+    }
+
     /** Starts a new subpath at a point. */
     public UiPath moveTo(float x, float y) {
         path.moveTo(x, y);
@@ -103,5 +110,37 @@ public final class UiPath {
             : new BasicStroke(width, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
         graphics.draw(path);
         return this;
+    }
+
+    /**
+     * Strokes the path with a linear ramp between two colours across its bounds, angled in degrees
+     * clockwise from east, with round caps and joins: a border that fades from one colour to another.
+     */
+    public UiPath strokeGradient(int from, int to, float degrees, float width) {
+        if (!started) return this;
+        java.awt.geom.Rectangle2D bounds = path.getBounds2D();
+        graphics.setPaint(UiCanvas.linearPaint(from, to, degrees,
+            (float) bounds.getX(), (float) bounds.getY(),
+            (float) bounds.getWidth(), (float) bounds.getHeight()));
+        graphics.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        graphics.draw(path);
+        graphics.setPaint(UiCanvas.awtColor(0xFF000000));
+        return this;
+    }
+
+    /** Strokes the path in dashes and gaps {@code dash} units long, such as a drop target or a selection marquee. */
+    public UiPath strokeDashed(int color, float width, float dash) {
+        if (!started) return this;
+        float safeDash = Math.max(.5F, dash);
+        graphics.setColor(UiCanvas.awtColor(color));
+        graphics.setStroke(new BasicStroke(Math.max(.25F, width), BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND,
+            10, new float[]{safeDash, safeDash}, 0));
+        graphics.draw(path);
+        return this;
+    }
+
+    /** Whether the point lies inside the closed outline, in the coordinates it was built with. */
+    public boolean contains(float x, float y) {
+        return started && path.contains(x, y);
     }
 }

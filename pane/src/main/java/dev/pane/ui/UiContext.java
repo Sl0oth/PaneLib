@@ -836,6 +836,27 @@ public final class UiContext {
         }
     }
 
+    /** A built-in control's surface: the control shape when one is set, else a rounded rectangle. */
+    private void controlFill(int color, float x, float y, float width, float height, float radius) {
+        UiShape shape = interactions.controlShape;
+        if (shape == null) canvas.roundRect(color, x, y, width, height, radius);
+        else canvas.shape(color, x, y, width, height, shape);
+    }
+
+    /** A built-in control's outline, inside its bounds: the control shape when one is set, else a rounded rectangle. */
+    private void controlStroke(int color, float stroke, float x, float y, float width, float height, float radius) {
+        UiShape shape = interactions.controlShape;
+        if (shape == null) canvas.strokeRoundRect(color, stroke, x, y, width, height, radius);
+        else canvas.strokeShape(color, stroke, x, y, width, height, shape);
+    }
+
+    /** The focus ring {@code x, y, width, height} of a built-in control; with a control shape it follows that shape two units inside the ring's bounds. */
+    private void controlFocusRing(float x, float y, float width, float height, float radius) {
+        UiShape shape = interactions.controlShape;
+        if (shape == null) drawFocusRing(accent, x, y, width, height, radius);
+        else canvas.shapeFocusRing(accent, shape.outline(canvas, x + 2, y + 2, Math.max(0, width - 4), Math.max(0, height - 4)).shape());
+    }
+
     private static UiRect controlRepaintBounds(float x, float y, float width, float height, float padding) {
         float safePadding = Math.max(0, padding);
         return new UiRect(x - safePadding, y - safePadding,
@@ -980,6 +1001,35 @@ public final class UiContext {
         return first == null ? second : second == null ? first : first.intersection(second);
     }
 
+    /**
+     * Paints with built-in controls taking {@code shape} in place of their rounded corners, as
+     * {@link UiDocument.Builder#controlShape} does for the whole document, but only inside
+     * {@code painter}: a cut-corner settings panel beside a rounded chat list. Null keeps radii inside.
+     */
+    public void withControlShape(UiShape shape, Consumer<UiContext> painter) {
+        java.util.Objects.requireNonNull(painter, "painter");
+        UiShape previous = interactions.controlShape;
+        interactions.controlShape = shape;
+        try { painter.accept(this); } finally { interactions.controlShape = previous; }
+    }
+
+    /**
+     * Paints with built-in controls in {@code theme}'s colours, radii and font, and its accent, only
+     * inside {@code painter}: a light card on a dark screen, or a red danger zone. Popups, tooltips
+     * and dialogs keep the document's theme. Controls with a style of their own keep it.
+     */
+    public void withTheme(UiTheme theme, Consumer<UiContext> painter) {
+        java.util.Objects.requireNonNull(painter, "painter");
+        if (theme == null) { painter.accept(this); return; }
+        var child = new UiContext(canvas, theme, width, height, theme.accent(), content, hoveredId, pressedId,
+            motion, interactionMotion, animating, paintCount, state, hitRegions, nativeBounds, nativeOverlayLayers, animationBounds, scrollRegions,
+            inputRegions, textInput, tooltips, menus, dialogs, animationClock, nativeScale,
+            offsetX, offsetY, inputClip, virtualLists);
+        child.interactions = interactions; child.focusClip = focusClip; child.affineFocusClip = affineFocusClip;
+        child.documentMatrix = documentMatrix;
+        painter.accept(child);
+    }
+
     /** A surface panel with the theme's card colour, border and radius. */
     public void card(float x, float y, float width, float height) {
         card(x, y, width, height, theme.mediumRadius(), theme.surface());
@@ -987,16 +1037,16 @@ public final class UiContext {
 
     /** A surface panel with its own radius and colour and the theme's border. */
     public void card(float x, float y, float width, float height, float radius, int color) {
-        canvas.roundRect(color, x, y, width, height, radius);
-        canvas.strokeRoundRect(theme.border(), .75F, x, y, width, height, radius);
+        controlFill(color, x, y, width, height, radius);
+        controlStroke(theme.border(), .75F, x, y, width, height, radius);
     }
 
     /** A default button: {@code action} reaches the event listener when it is clicked or activated from the keyboard. */
     public void button(String id, String label, String action, float x, float y, float width, float height,
                        ButtonStyle style, Shape shape) {
-        drawDefaultButton(id, label, x, y, width, height, style, shape);
+        java.awt.Shape outline = drawDefaultButton(id, label, x, y, width, height, style, shape);
         describe(id, UiNarration.Role.BUTTON, label, null);
-        hit(id, action, x, y, width, height);
+        styledHit(id, action, x, y, width, height, outline);
     }
 
     /**
@@ -1027,9 +1077,9 @@ public final class UiContext {
     /** A completely restylable button with an explicit enabled state. */
     public void button(String id, String label, String action, float x, float y, float width, float height,
                        UiButtonStyle style, boolean enabled) {
-        paintStyledButton(id, label, x, y, width, height, style, enabled, false);
+        java.awt.Shape outline = paintStyledButton(id, label, x, y, width, height, style, enabled, false);
         describe(id, UiNarration.Role.BUTTON, label, null);
-        if (enabled) hit(id, action, x, y, width, height);
+        if (enabled) styledHit(id, action, x, y, width, height, outline);
     }
 
     /**
@@ -1038,9 +1088,9 @@ public final class UiContext {
      */
     public void button(String id, String label, UiSymbol icon, String action, float x, float y, float width, float height,
                        UiButtonStyle style, boolean enabled) {
-        paintStyledButton(id, label, icon, false, x, y, width, height, style, enabled, false);
+        java.awt.Shape outline = paintStyledButton(id, label, icon, false, x, y, width, height, style, enabled, false);
         describe(id, UiNarration.Role.BUTTON, label, null);
-        if (enabled) hit(id, action, x, y, width, height);
+        if (enabled) styledHit(id, action, x, y, width, height, outline);
     }
 
     /**
@@ -1071,27 +1121,36 @@ public final class UiContext {
     private static float chevronSize(float textSize) { return Math.round(textSize * .8F); }
     private static float buttonPadding(float textSize) { return Math.max(8, Math.round(textSize)); }
 
-    private void paintStyledButton(String id, String label, float x, float y, float width, float height,
+    private java.awt.Shape paintStyledButton(String id, String label, float x, float y, float width, float height,
                                    UiButtonStyle style, boolean enabled, boolean selector) {
-        paintStyledButton(id, label, null, false, x, y, width, height, style, enabled, selector);
+        return paintStyledButton(id, label, null, false, x, y, width, height, style, enabled, selector);
     }
 
-    private void paintStyledButton(String id, String label, UiSymbol icon, boolean chevron, float x, float y,
+    /** The outline a styled control takes: its own shape, else the context's control shape unless it set a radius. */
+    private UiShape styledShape(UiButtonStyle paint) {
+        if (paint.shape() != null) return paint.shape();
+        return paint.radius() == null ? interactions.controlShape : null;
+    }
+
+    /**
+     * Paints a styled button and returns its outline when it is not a rounded rectangle, so the
+     * caller registers that outline as the pointer target; null means the rectangle is the target.
+     */
+    private java.awt.Shape paintStyledButton(String id, String label, UiSymbol icon, boolean chevron, float x, float y,
                                    float width, float height, UiButtonStyle style, boolean enabled, boolean selector) {
         UiButtonStyle paint = style == null ? buttonStyle() : style;
+        UiShape shape = styledShape(paint);
         float shadowPadding = paint.shadowSpread() == null ? 4 : Math.max(4, paint.shadowSpread() + 4);
         UiRect repaintBounds = controlRepaintBounds(x, y, width, height, shadowPadding);
         float hover = animate("custom-button:" + id + ":hover", enabled && hovered(id), 120, UiEasing.PAPER, repaintBounds);
         float down = animate("custom-button:" + id + ":press", enabled && pressed(id), 90, UiEasing.PAPER, repaintBounds);
         int base = paint.background() == null ? (selector ? theme.raisedSurface() : accent) : paint.background();
-        int fill = hover > 0
-            ? UiCanvas.mix(base, paint.hoverBackground() == null ? UiCanvas.lighten(base, .08F) : paint.hoverBackground(), hover)
-            : base;
-        if (down > 0) fill = UiCanvas.mix(fill,
-            paint.pressedBackground() == null ? UiCanvas.darken(base, .14F) : paint.pressedBackground(), down);
-        final int resolvedFill = fill;
+        final int resolvedFill = styledFill(paint, base, hover, down);
+        final Integer resolvedEnd = paint.gradientTo() == null ? null : styledFill(paint, paint.gradientTo(), hover, down);
         int border = paint.border() == null ? theme.border() : paint.border();
-        int text = paint.text() == null ? (selector ? theme.text() : theme.accentText()) : paint.text();
+        if (paint.hoverBorder() != null && hover > 0) border = UiCanvas.mix(border, paint.hoverBorder(), hover);
+        final int resolvedBorder = border;
+        int text = styledText(paint, selector, hover);
         int focus = paint.focus() == null ? accent : paint.focus();
         float radius = paint.radius() == null ? theme.smallRadius() : paint.radius();
         float borderWidth = paint.borderWidth() == null ? .8F : paint.borderWidth();
@@ -1099,13 +1158,27 @@ public final class UiContext {
         int fontStyle = paint.fontStyle() == null ? (selector ? Font.PLAIN : Font.BOLD) : paint.fontStyle();
         String family = paint.fontFamily() == null ? theme.fontFamily() : paint.fontFamily();
         if (paint.shadow() != null && paint.shadowSpread() != null && paint.shadowSpread() > 0 && down < .5F) {
-            canvas.shadow(paint.shadow(), paint.shadowSpread(),
-                paint.shadowOffsetX() == null ? 0 : paint.shadowOffsetX(),
-                paint.shadowOffsetY() == null ? 0 : paint.shadowOffsetY(), x, y, width, height, radius);
+            float ox = paint.shadowOffsetX() == null ? 0 : paint.shadowOffsetX(), oy = paint.shadowOffsetY() == null ? 0 : paint.shadowOffsetY();
+            if (shape == null) canvas.shadow(paint.shadow(), paint.shadowSpread(), ox, oy, x, y, width, height, radius);
+            else canvas.shadow(paint.shadow(), paint.shadowSpread(), ox, oy, x, y, width, height, shape);
         }
+        UiPath outline = shape == null ? null : shape.outline(canvas, x, y, width, height);
         canvas.withOpacity(enabled ? 1 : .42F, () -> {
-            canvas.roundRect(resolvedFill, x, y, width, height, radius);
-            if (borderWidth > 0) canvas.strokeRoundRect(border, borderWidth, x, y, width, height, radius);
+            if (outline == null) {
+                if (resolvedEnd == null) canvas.roundRect(resolvedFill, x, y, width, height, radius);
+                else canvas.gradientRect(resolvedFill, resolvedEnd, paint.gradientDegrees(), x, y, width, height, radius);
+                if (borderWidth > 0) canvas.strokeRoundRect(resolvedBorder, borderWidth, x, y, width, height, radius);
+            } else {
+                if (resolvedEnd == null) outline.fill(resolvedFill);
+                else outline.fillGradient(resolvedFill, resolvedEnd, paint.gradientDegrees());
+                if (borderWidth > 0) canvas.strokeShape(resolvedBorder, borderWidth, x, y, width, height, shape);
+            }
+            if (paint.underline() != null && paint.underlineWidth() != null && paint.underlineWidth() > 0) {
+                float bar = Math.min(height, paint.underlineWidth());
+                Runnable underline = () -> canvas.fill(paint.underline(), x, y + height - bar, width, bar);
+                if (outline == null) canvas.withRoundedClip(x, y, width, height, radius, underline);
+                else canvas.withClip(outline, underline);
+            }
             if (selector) {
                 float padding = Math.min(10, Math.max(0, width / 2));
                 float arrowWidth = Math.min(8, Math.max(0, width - padding * 2));
@@ -1122,9 +1195,35 @@ public final class UiContext {
             } else {
                 paintButtonContent(label, icon, chevron, x, y, width, height, textSize, text, fontStyle, family);
             }
-            if (enabled && focused(id)) drawFocusRing(focus,
-                x - 2, y - 2, width + 4, height + 4, radius + 2);
+            if (enabled && focused(id)) {
+                if (outline == null) drawFocusRing(focus, x - 2, y - 2, width + 4, height + 4, radius + 2);
+                else canvas.shapeFocusRing(focus, outline.shape());
+            }
         });
+        return outline == null ? null : outline.shape();
+    }
+
+    /** A styled background tinted by hover and press: toward the style's own colours when it sets them. */
+    private static int styledFill(UiButtonStyle paint, int base, float hover, float down) {
+        int fill = hover > 0
+            ? UiCanvas.mix(base, paint.hoverBackground() == null ? UiCanvas.lighten(base, .08F) : paint.hoverBackground(), hover)
+            : base;
+        if (down > 0) fill = UiCanvas.mix(fill,
+            paint.pressedBackground() == null ? UiCanvas.darken(base, .14F) : paint.pressedBackground(), down);
+        return fill;
+    }
+
+    private int styledText(UiButtonStyle paint, boolean selector, float hover) {
+        int text = paint.text() == null ? (selector ? theme.text() : theme.accentText()) : paint.text();
+        return paint.hoverText() != null && hover > 0 ? UiCanvas.mix(text, paint.hoverText(), hover) : text;
+    }
+
+    /** Registers a styled control's pointer target: its outline when it has one, else its rectangle. */
+    private void styledHit(String id, String action, float x, float y, float width, float height, java.awt.Shape outline) {
+        if (outline == null) { addHit(id, action, x, y, width, height, x, width); return; }
+        var bounds = outline.getBounds2D();
+        addHit(id, action, (float) bounds.getX(), (float) bounds.getY(), (float) bounds.getWidth(), (float) bounds.getHeight(),
+            (float) bounds.getX(), (float) bounds.getWidth(), outline);
     }
 
     /** Icon, label and optional menu arrow, centred together; the label gives way first. */
@@ -1150,15 +1249,17 @@ public final class UiContext {
     public void iconButton(String id, String label, UiSymbol icon, String action, float x, float y, float size,
                            UiButtonStyle style, boolean enabled) {
         if (label == null || label.isBlank()) throw new IllegalArgumentException("Icon buttons need a label");
-        paintStyledButton(id, "", null, false, x, y, size, size, style, enabled, false);
+        java.awt.Shape outline = paintStyledButton(id, "", null, false, x, y, size, size, style, enabled, false);
         UiButtonStyle paint = style == null ? buttonStyle() : style;
-        int color = paint.text() == null ? theme.accentText() : paint.text();
+        float hover = paint.hoverText() == null ? 0 : animate("custom-button:" + id + ":hover", enabled && hovered(id), 120,
+            UiEasing.PAPER, controlRepaintBounds(x, y, size, size, paint.shadowSpread() == null ? 4 : Math.max(4, paint.shadowSpread() + 4)));
+        int color = styledText(paint, false, hover);
         float is = Math.round(size * .42F);
         canvas.withOpacity(enabled ? 1 : .42F, () -> {
             if (icon != null) icon.draw(canvas, color, x + (size - is) / 2, y + (size - is) / 2, is, Math.max(1.1F, size / 22F));
         });
         describe(id, UiNarration.Role.BUTTON, label, null);
-        if (enabled) { hit(id, action, x, y, size, size); tooltip(id, label); }
+        if (enabled) { styledHit(id, action, x, y, size, size, outline); tooltip(id, label); }
     }
 
     /** Compact code-drawn icon button with the same input and focus behavior as a text button. */
@@ -1172,12 +1273,22 @@ public final class UiContext {
         int fill = UiCanvas.mix(fill(style), 0xFFFFFFFF, (style == ButtonStyle.GHOST ? .06F : .08F) * hoverAmount);
         fill = UiCanvas.mix(fill, 0xFF000000, .12F * pressAmount);
         int iconColor = foreground(style);
-        canvas.roundRect(fill, x, y, size, size, radius);
-        if (style != ButtonStyle.GHOST) canvas.strokeRoundRect(theme.border(), .8F, x, y, size, size, radius);
+        UiShape outlineShape = shape == Shape.ROUNDED || shape == Shape.SOFT ? interactions.controlShape : null;
+        UiPath outline = outlineShape == null ? null : outlineShape.outline(canvas, x, y, size, size);
+        if (outline == null) {
+            canvas.roundRect(fill, x, y, size, size, radius);
+            if (style != ButtonStyle.GHOST) canvas.strokeRoundRect(theme.border(), .8F, x, y, size, size, radius);
+        } else {
+            outline.fill(fill);
+            if (style != ButtonStyle.GHOST) canvas.strokeShape(theme.border(), .8F, x, y, size, size, outlineShape);
+        }
         if (icon != null) icon.draw(canvas, iconColor, x + size * .25F, y + size * .25F, size * .5F, 1.6F);
-        if (focused(id)) drawFocusRing(accent, x - 2, y - 2, size + 4, size + 4, radius + 2);
+        if (focused(id)) {
+            if (outline == null) drawFocusRing(accent, x - 2, y - 2, size + 4, size + 4, radius + 2);
+            else canvas.shapeFocusRing(accent, outline.shape());
+        }
         describe(id, UiNarration.Role.BUTTON, null, null);
-        hit(id, action, x, y, size, size);
+        styledHit(id, action, x, y, size, size, outline == null ? null : outline.shape());
     }
 
     /** A toggle whose id is its state key. */
@@ -1191,9 +1302,15 @@ public final class UiContext {
         boolean enabled = booleanValue(key, fallback);
         float enabledMotion = animate("toggle:" + id, enabled, 150, UiEasing.PAPER,
             controlRepaintBounds(x, y, 31, 18, 4));
-        canvas.roundRect(UiCanvas.mix(0xFF343941, accent, enabledMotion), x, y, 31, 18, 9);
-        canvas.circle(0xFFF0F3F7, x + 9 + 13 * enabledMotion, y + 9, 6.5F);
-        if (focused(id)) drawFocusRing(accent, x - 2, y - 2, 35, 22, 11);
+        UiShape shape = interactions.controlShape;
+        if (shape == null) {
+            canvas.roundRect(UiCanvas.mix(0xFF343941, accent, enabledMotion), x, y, 31, 18, 9);
+            canvas.circle(0xFFF0F3F7, x + 9 + 13 * enabledMotion, y + 9, 6.5F);
+        } else {
+            canvas.shape(UiCanvas.mix(0xFF343941, accent, enabledMotion), x, y, 31, 18, shape);
+            canvas.shape(0xFFF0F3F7, x + 2.5F + 13 * enabledMotion, y + 2.5F, 13, 13, shape);
+        }
+        if (focused(id)) controlFocusRing(x - 2, y - 2, 35, 22, 11);
         describe(id, UiNarration.Role.TOGGLE, null, onOff(enabled));
         internalHit(id, "toggle:" + key, x, y, 31, 18);
     }
@@ -1204,10 +1321,10 @@ public final class UiContext {
                              ButtonStyle offStyle, ButtonStyle onStyle, Shape shape) {
         state.putIfAbsent(key, fallback);
         boolean enabled = booleanValue(key, fallback);
-        drawDefaultButton(id, enabled ? onLabel : offLabel, x, y, width, height,
+        java.awt.Shape outline = drawDefaultButton(id, enabled ? onLabel : offLabel, x, y, width, height,
             enabled ? onStyle : offStyle, shape);
         describe(id, UiNarration.Role.TOGGLE, enabled ? onLabel : offLabel, onOff(enabled));
-        internalHit(id, "toggle:" + key, x, y, width, height);
+        styledHit(id, internalAction("toggle:" + key), x, y, width, height, outline);
     }
 
     /** A checkbox whose id is its state key; returns whether it is checked. */
@@ -1224,8 +1341,8 @@ public final class UiContext {
             controlRepaintBounds(x, y - 1, Math.max(16, width), 20, 3));
         float size = 16, cy = y + 9;
         int fill = UiCanvas.mix(theme.raisedSurface(), accent, amount);
-        canvas.roundRect(fill, x, y + 1, size, size, Math.min(4, theme.smallRadius()));
-        canvas.strokeRoundRect(checked ? UiCanvas.lighten(accent, .15F) : theme.border(), .9F,
+        controlFill(fill, x, y + 1, size, size, Math.min(4, theme.smallRadius()));
+        controlStroke(checked ? UiCanvas.lighten(accent, .15F) : theme.border(), .9F,
             x, y + 1, size, size, Math.min(4, theme.smallRadius()));
         if (amount > .05F) {
             canvas.withOpacity(amount, () -> {
@@ -1234,7 +1351,7 @@ public final class UiContext {
             });
         }
         canvas.text(label, x + 24, y + 3, 9, theme.text(), Font.PLAIN, theme.fontFamily());
-        if (focused(id)) drawFocusRing(accent, x - 2, y - 1, width + 4, 20, 6);
+        if (focused(id)) controlFocusRing(x - 2, y - 1, width + 4, 20, 6);
         describe(id, UiNarration.Role.CHECKBOX, label, onOff(checked));
         internalHit(id, "toggle:" + key, x, y - 1, Math.max(size, width), 20);
         return checked;
@@ -1265,15 +1382,15 @@ public final class UiContext {
         String selected = stringValue(key, fallback == null ? items.getFirst().value() : fallback);
         state.putIfAbsent(key, selected);
         float itemWidth = width / items.size();
-        canvas.roundRect(theme.surface(), x, y, width, height, Math.min(theme.smallRadius(), height / 2));
-        canvas.strokeRoundRect(theme.border(), .8F, x, y, width, height, Math.min(theme.smallRadius(), height / 2));
+        controlFill(theme.surface(), x, y, width, height, Math.min(theme.smallRadius(), height / 2));
+        controlStroke(theme.border(), .8F, x, y, width, height, Math.min(theme.smallRadius(), height / 2));
         for (int i = 0; i < items.size(); i++) {
             UiSelectOption item = items.get(i);
             float itemX = x + i * itemWidth;
             String itemId = id + "-" + i;
             float amount = animate("tabs:" + itemId, item.value().equals(selected), 150, UiEasing.PAPER,
                 controlRepaintBounds(itemX, y, itemWidth, height, 2));
-            if (amount > .01F) canvas.roundRect(UiCanvas.fade(accent, .16F + .14F * amount),
+            if (amount > .01F) controlFill(UiCanvas.fade(accent, .16F + .14F * amount),
                 itemX + 3, y + 3, itemWidth - 6, height - 6,
                 Math.max(0, Math.min(theme.smallRadius() - 2, (height - 6) / 2)));
             int text = UiCanvas.mix(theme.mutedText(), item.value().equals(selected) ? accent : theme.text(), amount);
@@ -1286,10 +1403,130 @@ public final class UiContext {
         return selected;
     }
 
+    /**
+     * Tabs drawn as styled buttons, {@code gap} apart, so they can be pills, cut-corner plates,
+     * slanted shards or underlined words: {@code style} paints the tabs that are not chosen and
+     * {@code selectedStyle} the chosen one. A null {@code style} is the document's button style or a
+     * quiet surface; a null {@code selectedStyle} is {@code style} filled with the accent. Each tab's
+     * id is {@code id + "-" + index}, its pointer target follows its style's shape, and choosing one
+     * writes its value under {@code key}. Returns the chosen value.
+     */
+    public String tabs(String id, String key, List<UiSelectOption> items, float x, float y, float width, float height,
+                       float gap, String fallback, UiButtonStyle style, UiButtonStyle selectedStyle) {
+        if (items == null || items.isEmpty()) return fallback == null ? "" : fallback;
+        String selected = stringValue(key, fallback == null ? items.getFirst().value() : fallback);
+        state.putIfAbsent(key, selected);
+        UiButtonStyle resting = style != null ? style : interactions.buttonStyle != null ? interactions.buttonStyle
+            : UiButtonStyle.builder().background(theme.surface()).text(theme.mutedText()).border(theme.border()).fontStyle(Font.BOLD).build();
+        UiButtonStyle chosen = selectedStyle != null ? selectedStyle
+            : resting.toBuilder().background(accent).text(theme.accentText()).build();
+        float safeGap = Math.max(0, gap);
+        float itemWidth = Math.max(0, (width - safeGap * (items.size() - 1)) / items.size());
+        for (int i = 0; i < items.size(); i++) {
+            UiSelectOption item = items.get(i);
+            float itemX = x + i * (itemWidth + safeGap);
+            String itemId = id + "-" + i;
+            boolean on = item.value().equals(selected);
+            java.awt.Shape outline = paintStyledButton(itemId, item.label(), itemX, y, itemWidth, height, on ? chosen : resting, true, false);
+            interactions.live.narrations.put(itemId, new UiNarration(UiNarration.Role.TAB, item.label(), onOff(on), i + 1, items.size()));
+            styledHit(itemId, internalAction("select:" + UiValueKey.encode(key) + "=" + item.value()), itemX, y, itemWidth, height, outline);
+        }
+        return selected;
+    }
+
+    /**
+     * Tabs drawn entirely by {@code painter}, once per tab with that tab's {@link UiChoiceState}
+     * (its label, whether it is chosen, an animated amount and its bounds). Tabs are equal-width and
+     * {@code gap} apart; ids, narration and the stored value work as in {@link #tabs}. Returns the chosen value.
+     */
+    public String paintedTabs(String id, String key, List<UiSelectOption> items, float x, float y, float width, float height,
+                              float gap, String fallback, BiConsumer<UiCanvas, UiChoiceState> painter) {
+        java.util.Objects.requireNonNull(painter, "painter");
+        if (items == null || items.isEmpty()) return fallback == null ? "" : fallback;
+        String selected = stringValue(key, fallback == null ? items.getFirst().value() : fallback);
+        state.putIfAbsent(key, selected);
+        float safeGap = Math.max(0, gap);
+        float itemWidth = Math.max(0, (width - safeGap * (items.size() - 1)) / items.size());
+        for (int i = 0; i < items.size(); i++) {
+            UiSelectOption item = items.get(i);
+            float itemX = x + i * (itemWidth + safeGap);
+            String itemId = id + "-" + i;
+            boolean on = item.value().equals(selected);
+            float amount = animate("tabs:" + itemId, on, 150, UiEasing.PAPER, controlRepaintBounds(itemX, y, itemWidth, height, 4));
+            paintChoice(itemId, item.label(), on, amount, true, itemX, y, itemWidth, height, painter);
+            interactions.live.narrations.put(itemId, new UiNarration(UiNarration.Role.TAB, item.label(), onOff(on), i + 1, items.size()));
+            selectable(itemId, key, item.value(), itemX, y, itemWidth, height);
+        }
+        return selected;
+    }
+
+    /**
+     * A switch drawn entirely by {@code painter}: a square lamp, a lever, a two-word segmented
+     * pill. The whole rectangle is the pointer target; a click, Enter or Space flips the boolean
+     * under {@code key}, which Pane stores, narrates and animates ({@link UiChoiceState#amount}).
+     * {@code label} names it for the narrator and may be null. Returns whether it is on.
+     */
+    public boolean paintedToggle(String id, String key, String label, float x, float y, float width, float height,
+                                 boolean fallback, boolean enabled, BiConsumer<UiCanvas, UiChoiceState> painter) {
+        java.util.Objects.requireNonNull(painter, "painter");
+        requireConsumerInteractionId(id);
+        state.putIfAbsent(key, fallback);
+        boolean on = booleanValue(key, fallback);
+        float amount = animate("toggle:" + id, on, 150, UiEasing.PAPER, controlRepaintBounds(x, y, width, height, 4));
+        paintChoice(id, label, on, amount, enabled, x, y, width, height, painter);
+        describe(id, UiNarration.Role.TOGGLE, label, onOff(on));
+        if (enabled) internalHit(id, "toggle:" + key, x, y, width, height);
+        return on;
+    }
+
+    /**
+     * A checkbox drawn entirely by {@code painter}, label included, so the box can be any shape and
+     * the tick any mark. It behaves as {@link #checkbox}: the rectangle toggles the boolean under
+     * {@code key}. Returns whether it is checked.
+     */
+    public boolean paintedCheckbox(String id, String key, String label, float x, float y, float width, float height,
+                                   boolean fallback, boolean enabled, BiConsumer<UiCanvas, UiChoiceState> painter) {
+        java.util.Objects.requireNonNull(painter, "painter");
+        requireConsumerInteractionId(id);
+        state.putIfAbsent(key, fallback);
+        boolean checked = booleanValue(key, fallback);
+        float amount = animate("checkbox:" + id, checked, 130, UiEasing.PAPER, controlRepaintBounds(x, y, width, height, 4));
+        paintChoice(id, label, checked, amount, enabled, x, y, width, height, painter);
+        describe(id, UiNarration.Role.CHECKBOX, label, onOff(checked));
+        if (enabled) internalHit(id, "toggle:" + key, x, y, width, height);
+        return checked;
+    }
+
+    /**
+     * One option of a radio group drawn entirely by {@code painter}, such as a difficulty card or a
+     * colour swatch. Options sharing {@code key} are mutually exclusive, as in {@link #radio}.
+     * Returns whether this option is chosen.
+     */
+    public boolean paintedRadio(String id, String key, String value, String label, float x, float y, float width, float height,
+                                boolean selectedByDefault, boolean enabled, BiConsumer<UiCanvas, UiChoiceState> painter) {
+        java.util.Objects.requireNonNull(painter, "painter");
+        requireConsumerInteractionId(id);
+        if (selectedByDefault) state.putIfAbsent(key, value);
+        boolean chosen = selected(key, value);
+        float amount = animate("radio:" + id, chosen, 130, UiEasing.PAPER, controlRepaintBounds(x, y, width, height, 4));
+        paintChoice(id, label, chosen, amount, enabled, x, y, width, height, painter);
+        describe(id, UiNarration.Role.RADIO, label, onOff(chosen));
+        if (enabled) selectable(id, key, value, x, y, width, height);
+        return chosen;
+    }
+
+    private void paintChoice(String id, String label, boolean on, float amount, boolean enabled, float x, float y,
+                             float width, float height, BiConsumer<UiCanvas, UiChoiceState> painter) {
+        var choice = new UiChoiceState(label, on, amount, enabled, enabled && hovered(id), enabled && pressed(id),
+            enabled && focused(id), new UiRect(x, y, width, height));
+        canvas.withOpacity(enabled ? 1 : .42F, () -> painter.accept(canvas, choice));
+        if (choice.focused()) controlFocusRing(x - 2, y - 2, width + 4, height + 4, Math.min(height / 2 + 2, 8));
+    }
+
     /** Non-interactive compact status label. Returns its measured width for adjacent layout. */
     public float badge(String label, float x, float y, float height, int background, int textColor) {
         float width = canvas.textWidth(label, 7, Font.BOLD, theme.fontFamily()) + 16;
-        canvas.roundRect(background, x, y, width, height, height / 2);
+        controlFill(background, x, y, width, height, height / 2);
         canvas.centeredText(label, x + width / 2, y + height / 2, 7, textColor, Font.BOLD, theme.fontFamily());
         return width;
     }
@@ -1299,7 +1536,7 @@ public final class UiContext {
                      int background, int textColor) {
         float labelWidth = canvas.textWidth(label, 8, Font.PLAIN, theme.fontFamily());
         float width = labelWidth + (removeAction == null ? 18 : height + 15);
-        canvas.roundRect(background, x, y, width, height, height / 2);
+        controlFill(background, x, y, width, height, height / 2);
         canvas.text(label, x + 9, y + (height - 9) / 2, 8, textColor, Font.PLAIN, theme.fontFamily());
         if (removeAction != null) {
             float iconSize = Math.min(10, height * .42F);
@@ -1313,8 +1550,8 @@ public final class UiContext {
     /** Native determinate progress bar. */
     public void progress(float x, float y, float width, float height, double value) {
         float amount = (float) Math.max(0, Math.min(1, value));
-        canvas.roundRect(theme.raisedSurface(), x, y, width, height, height / 2);
-        if (amount > 0) canvas.roundRect(accent, x, y, Math.max(height, width * amount), height, height / 2);
+        controlFill(theme.raisedSurface(), x, y, width, height, height / 2);
+        if (amount > 0) controlFill(accent, x, y, Math.max(height, width * amount), height, height / 2);
     }
 
     /** A slider from {@code minimum} to {@code maximum} whose id is its state key; returns its value. */
@@ -1366,11 +1603,18 @@ public final class UiContext {
 
     private void paintSlider(String id, String key, float x, float y, float width, float value,
                              double minimum, double maximum) {
-        canvas.roundRect(theme.raisedSurface(), x, y + 6, width, 4, 2);
-        canvas.roundRect(accent, x, y + 6, width * value, 4, 2);
-        canvas.circle(theme.text(), x + width * value, y + 8, 6.5F);
-        canvas.circle(accent, x + width * value, y + 8, 4.5F);
-        if (focused(id)) drawFocusRing(accent, x - 3, y - 3, width + 6, 22, 11);
+        controlFill(theme.raisedSurface(), x, y + 6, width, 4, 2);
+        controlFill(accent, x, y + 6, width * value, 4, 2);
+        UiShape knob = interactions.controlShape;
+        float kx = x + width * value;
+        if (knob == null) {
+            canvas.circle(theme.text(), kx, y + 8, 6.5F);
+            canvas.circle(accent, kx, y + 8, 4.5F);
+        } else {
+            canvas.shape(theme.text(), kx - 6.5F, y + 1.5F, 13, 13, knob);
+            canvas.shape(accent, kx - 4.5F, y + 3.5F, 9, 9, knob);
+        }
+        if (focused(id)) controlFocusRing(x - 3, y - 3, width + 6, 22, 11);
         // The grab area is padded, but the value must still map to the visible track.
         hitTracked(id, internalAction("slider:" + key + ":" + minimum + ":" + maximum),
             x - 8, y - 2, width + 16, 20, x, width);
@@ -1388,8 +1632,8 @@ public final class UiContext {
         double stored = Double.isFinite(current) ? Math.max(minimum, Math.min(maximum, current)) : minimum;
         state.putIfAbsent(key, stored);
         float height = 28, side = 28;
-        canvas.roundRect(theme.raisedSurface(), x, y, width, height, theme.smallRadius());
-        canvas.strokeRoundRect(theme.border(), .8F, x, y, width, height, theme.smallRadius());
+        controlFill(theme.raisedSurface(), x, y, width, height, theme.smallRadius());
+        controlStroke(theme.border(), .8F, x, y, width, height, theme.smallRadius());
         String text = formatNumber(stored, step);
         canvas.centeredText(text, x + width / 2, y + height / 2, 10, theme.text(), Font.PLAIN, theme.fontFamily());
         stepButton(key + ":down", "\u2212", x, y, side, height, stored > minimum, key, -step, minimum, maximum);
@@ -1402,9 +1646,9 @@ public final class UiContext {
     private void stepButton(String id, String symbol, float x, float y, float width, float height, boolean enabled,
                             String key, double delta, double minimum, double maximum) {
         float hover = enabled ? animate("button:" + id + ":hover", hovered(id), 120, UiEasing.PAPER, controlRepaintBounds(x, y, width, height, 4)) : 0;
-        if (hover > 0) canvas.roundRect(UiCanvas.alpha(theme.text(), Math.round(22 * hover)), x + 3, y + 3, width - 6, height - 6, theme.smallRadius());
+        if (hover > 0) controlFill(UiCanvas.alpha(theme.text(), Math.round(22 * hover)), x + 3, y + 3, width - 6, height - 6, theme.smallRadius());
         canvas.centeredText(symbol, x + width / 2, y + height / 2, 12, enabled ? theme.text() : UiCanvas.alpha(theme.mutedText(), 110), Font.BOLD, theme.fontFamily());
-        if (focused(id)) drawFocusRing(accent, x + 1, y + 1, width - 2, height - 2, theme.smallRadius());
+        if (focused(id)) controlFocusRing(x + 1, y + 1, width - 2, height - 2, theme.smallRadius());
         if (enabled) internalHit(id, "step:" + delta + ":" + minimum + ":" + maximum + ":" + key, x, y, width, height);
     }
 
@@ -1435,13 +1679,13 @@ public final class UiContext {
         boolean listening = key.equals(interactions.live.capturingKey);
         float hover = animate("button:" + key + ":hover", hovered(key), 120, UiEasing.PAPER, controlRepaintBounds(x, y, width, height, 4));
         int fill = UiCanvas.mix(theme.raisedSurface(), 0xFFFFFFFF, .08F * hover);
-        canvas.roundRect(listening ? UiCanvas.mix(theme.raisedSurface(), accent, .25F) : fill, x, y, width, height, theme.smallRadius());
-        canvas.strokeRoundRect(listening ? accent : theme.border(), listening ? 1.2F : .8F, x, y, width, height, theme.smallRadius());
+        controlFill(listening ? UiCanvas.mix(theme.raisedSurface(), accent, .25F) : fill, x, y, width, height, theme.smallRadius());
+        controlStroke(listening ? accent : theme.border(), listening ? 1.2F : .8F, x, y, width, height, theme.smallRadius());
         String label = listening ? mouseButtons ? "Press a key or button\u2026" : "Press a key\u2026" : UiKeyNames.name(code);
         label = canvas.ellipsize(label, width - 12, 9, Font.BOLD, theme.fontFamily());
         canvas.centeredText(label, x + width / 2, y + height / 2, 9,
             code == UiKeyNames.UNBOUND && !listening ? theme.mutedText() : theme.text(), Font.BOLD, theme.fontFamily());
-        if (focused(key)) drawFocusRing(accent, x - 2, y - 2, width + 4, height + 4, theme.smallRadius() + 2);
+        if (focused(key)) controlFocusRing(x - 2, y - 2, width + 4, height + 4, theme.smallRadius() + 2);
         describe(key, UiNarration.Role.BUTTON, "Key binding", listening ? "press a key" : UiKeyNames.name(code));
         internalHit(key, (mouseButtons ? "mousebind:" : "keybind:") + key, x, y, width, height);
         return code;
@@ -1510,8 +1754,8 @@ public final class UiContext {
                 canvas.gradientRect(opaque & 0xFFFFFF, opaque, 0, track.x(), track.y(), w, track.height(), 0));
             row += 24;
         }
-        canvas.roundRect(shown, x, row + 2, 30, 30, theme.smallRadius());
-        canvas.strokeRoundRect(theme.border(), .8F, x, row + 2, 30, 30, theme.smallRadius());
+        controlFill(shown, x, row + 2, 30, 30, theme.smallRadius());
+        controlStroke(theme.border(), .8F, x, row + 2, 30, 30, theme.smallRadius());
         textField(key, key, opacity ? "#AARRGGBB" : "#RRGGBB", x + 38, row + 2, Math.max(40, width - 38), 30, UiColor.hex(color), 9);
         return color;
     }
@@ -1611,10 +1855,10 @@ public final class UiContext {
         java.util.Objects.requireNonNull(menuStyle, "menuStyle");
         boolean available = enabled && items != null && !items.isEmpty();
         recordButtonState(id, label, available);
-        paintStyledButton(id, label, icon, true, x, y, width, height, triggerStyle, available, false);
+        java.awt.Shape outline = paintStyledButton(id, label, icon, true, x, y, width, height, triggerStyle, available, false);
         describe(id, UiNarration.Role.BUTTON, label, null);
         if (available) {
-            hit(id, internalAction("menu:" + id), x, y, width, height);
+            styledHit(id, internalAction("menu:" + id), x, y, width, height, outline);
             registerMenu(id, x, y, width, height, items, null, menuStyle);
         }
     }
@@ -1687,9 +1931,9 @@ public final class UiContext {
             return fallback == null ? "" : fallback;
         Selection selection = selection(key, fallback, options);
         recordButtonState(id, selection.label().isBlank() ? id : selection.label(), enabled);
-        paintStyledButton(id, selection.label(), x, y, width, height, triggerStyle, enabled, true);
+        java.awt.Shape outline = paintStyledButton(id, selection.label(), x, y, width, height, triggerStyle, enabled, true);
         if (enabled) {
-            internalHit(id, "menu:" + id, x, y, width, height);
+            styledHit(id, internalAction("menu:" + id), x, y, width, height, outline);
             tooltip(id, selection.label());
             registerMenu(id, x, y, width, height, selection.items(), selection.itemId(), menuStyle);
         }
@@ -1807,10 +2051,14 @@ public final class UiContext {
     private void paintInputSurface(UiInputAppearance paint, boolean focused,
                                    float x, float y, float width, float height) {
         float radius = Math.min(UiInputAppearance.metric(paint.radius(), theme.smallRadius()), Math.max(0, height / 2));
-        canvas.roundRect(UiInputAppearance.color(paint.background(), theme.raisedSurface()), x, y, width, height, radius);
+        UiShape shape = paint.radius() == null ? interactions.controlShape : null;
+        int background = UiInputAppearance.color(paint.background(), theme.raisedSurface());
+        if (shape == null) canvas.roundRect(background, x, y, width, height, radius);
+        else canvas.shape(background, x, y, width, height, shape);
         float stroke = focused ? UiInputAppearance.metric(paint.focusWidth(), 1.2F) : UiInputAppearance.metric(paint.borderWidth(), .8F);
-        if (stroke > 0) canvas.strokeRoundRect(focused ? UiInputAppearance.color(paint.focus(), accent)
-            : UiInputAppearance.color(paint.border(), theme.border()), stroke, x, y, width, height, radius);
+        int edge = focused ? UiInputAppearance.color(paint.focus(), accent) : UiInputAppearance.color(paint.border(), theme.border());
+        if (stroke > 0 && shape == null) canvas.strokeRoundRect(edge, stroke, x, y, width, height, radius);
+        else if (stroke > 0) canvas.strokeShape(edge, stroke, x, y, width, height, shape);
     }
 
     /** Custom painting with normal pointer/keyboard activation, focus ring and disabled handling.
@@ -2248,7 +2496,8 @@ public final class UiContext {
         internalHit(id, "page:" + pageId, x, y, width, height);
     }
 
-    private void drawDefaultButton(String id, String label, float x, float y, float width, float height,
+    /** Paints a default button; returns its outline when the control shape replaced its corners, else null. */
+    private java.awt.Shape drawDefaultButton(String id, String label, float x, float y, float width, float height,
                                    ButtonStyle style, Shape shape) {
         boolean hover = hovered(id);
         boolean down = pressed(id);
@@ -2256,6 +2505,7 @@ public final class UiContext {
         float hoverAmount = animate("button:" + id + ":hover", hover, 120, UiEasing.PAPER, repaintBounds);
         float pressAmount = animate("button:" + id + ":press", down, 90, UiEasing.PAPER, repaintBounds);
         float radius = radius(shape, height);
+        UiShape outlineShape = shape == Shape.ROUNDED || shape == Shape.SOFT ? interactions.controlShape : null;
         int border = switch (style) {
             case PRIMARY -> UiCanvas.mix(accent, 0xFFFFFFFF, .15F);
             case DANGER -> stockDanger() ? 0xFF7B3439 : UiCanvas.mix(theme.surface(), theme.danger(), .5F);
@@ -2263,10 +2513,18 @@ public final class UiContext {
         };
         int fill = UiCanvas.mix(fill(style), 0xFFFFFFFF, (style == ButtonStyle.GHOST ? .05F : .08F) * hoverAmount);
         fill = UiCanvas.mix(fill, 0xFF000000, .12F * pressAmount);
-        canvas.roundRect(fill, x, y, width, height, radius);
-        canvas.strokeRoundRect(border, .8F, x, y, width, height, radius);
-        if (focused(id)) drawFocusRing(accent, x - 2, y - 2, width + 4, height + 4, radius + 2);
+        UiPath outline = outlineShape == null ? null : outlineShape.outline(canvas, x, y, width, height);
+        if (outline == null) {
+            canvas.roundRect(fill, x, y, width, height, radius);
+            canvas.strokeRoundRect(border, .8F, x, y, width, height, radius);
+            if (focused(id)) drawFocusRing(accent, x - 2, y - 2, width + 4, height + 4, radius + 2);
+        } else {
+            outline.fill(fill);
+            canvas.strokeShape(border, .8F, x, y, width, height, outlineShape);
+            if (focused(id)) canvas.shapeFocusRing(accent, outline.shape());
+        }
         canvas.centeredText(label, x + width / 2, y + height / 2, 9, foreground(style), Font.BOLD, theme.fontFamily());
+        return outline == null ? null : outline.shape();
     }
 
     private float radius(Shape shape, float height) {

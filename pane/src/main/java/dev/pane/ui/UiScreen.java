@@ -331,6 +331,7 @@ public class UiScreen extends Screen {
         interactions.labelTooltips = document.labelTooltips();
         interactions.inputStyle = document.inputStyle();
         interactions.menuStyle = document.menuStyle();
+        interactions.controlShape = document.controlShape().orElse(null);
     }
 
     /** Creates a screen with a typed event callback. */

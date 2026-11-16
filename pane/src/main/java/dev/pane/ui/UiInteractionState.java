@@ -33,6 +33,8 @@ final class UiInteractionState {
     boolean labelTooltips = true;
     UiInputStyle inputStyle;
     UiMenuStyle menuStyle;
+    /** The outline built-in controls take in place of rounded corners; null keeps their radii. */
+    UiShape controlShape;
 
     /** Pointer, drag and timer requests; affine child contexts share the parent's instance. */
     Live live = new Live();

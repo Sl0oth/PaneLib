@@ -104,6 +104,81 @@ UiButtonStyle paperButton = UiButtonStyle.builder()
 ui.button("save", "Save layout", "save-layout", x, y, 112, 36, paperButton);
 ```
 
+## Shapes and looks
+
+Built-in controls are not tied to rounded boxes. A `UiShape` is an outline that fits whatever
+bounds it is given, and every control can take one:
+
+```java
+UiShape.rect()                     // square corners
+UiShape.rounded(6)                 // or rounded(8, 8, 0, 0): each corner its own, here a tab
+UiShape.pill()                     // fully rounded ends
+UiShape.circle()                   // a circle in square bounds: round icon buttons, avatars
+UiShape.chamfer(6)                 // cut corners, or chamfer(10, 0, 10, 0) for two
+UiShape.slant(12)                  // a parallelogram leaning right
+UiShape.polygon(6)                 // a hexagon; polygon(6, 30) puts a flat edge on top
+UiShape.squircle(1)                // app-icon corners
+(c, x, y, w, h) -> c.path()...     // any outline of your own
+```
+
+One call per look:
+
+```java
+// A shape for one button, icon button, menu trigger or dropdown. Border, shadow, focus ring and
+// pointer target follow it: a round button takes no click in its corners.
+var round = UiButtonStyle.builder().shape(UiShape.circle()).build();
+ui.iconButton("gear", "Settings", UiIcon.SETTINGS, "settings", x, y, 36, round, true);
+
+// Outline that fills on hover, ghost, underline-only, gradient.
+var outline = UiButtonStyle.builder().background(0x00000000).border(accent).borderWidth(1.5F)
+    .text(accent).hoverBackground(accent).hoverText(0xFF101010).shape(UiShape.pill()).build();
+var underline = UiButtonStyle.builder().background(0x00000000).borderWidth(0).underline(accent, 2).build();
+var glossy = UiButtonStyle.builder().gradient(0xFF3A7BFF, 0xFF1B3F99, 90).shape(UiShape.chamfer(6)).build();
+var selected = outline.toBuilder().background(accent).text(0xFF101010).build();
+
+// Every built-in control in a shape: buttons, toggles, checkboxes, tabs, sliders, steppers,
+// key bindings, progress bars, badges, tags, cards and text fields.
+UiDocument.builder("My mod").controlShape(UiShape.chamfer(4));
+ui.withControlShape(UiShape.rect(), flat -> { flat.toggle("hints", x, y, true); });  // one part of a page
+ui.withTheme(UiTheme.light(), card -> { card.button("ok", "OK", "ok", x, y, 80, 28); }); // another theme's colours
+
+// Tabs as styled buttons: pills, cut plates, slanted shards or underlined words.
+ui.tabs("view", "view", items, x, y, 360, 30, 6, "all", underlineStyle, underlineSelected);
+```
+
+The controls keep their behaviour in every look. A style or control shape changes only the paint and,
+for buttons and tabs, the pointer target. Radio buttons stay round. A style that sets its own
+`radius` keeps it under a control shape, and the smaller controls (toggles, checkboxes, sliders)
+keep their rectangular pointer targets.
+
+When a look needs more than a style, paint the control yourself and let Pane keep the click, the
+keyboard, the focus ring, narration and the stored value. `paintedButton`, `shapedButton`,
+`paintedSlider`, `paintedDropdown` and `paintedMenuButton` already did this. Toggles, checkboxes,
+radio options and tabs now can too, and their painter gets a `UiChoiceState`: `selected()`, an
+animated `amount()` from 0 to 1, hover, press, focus, enabled and the control's `bounds()`.
+
+```java
+ui.paintedToggle("lamp", "lamp", "Lamp", x, y, 44, 22, true, true, (c, s) -> {
+    c.shape(UiCanvas.mix(0xFF2A2A2A, accent, s.amount()), x, y, 44, 22, UiShape.rect());
+    c.shape(0xFFFFFFFF, x + 3 + 22 * s.amount(), y + 3, 16, 16, UiShape.rect());
+});
+ui.paintedTabs("mode", "mode", items, x, y, 300, 28, 4, "solo", (c, s) -> { /* s.bounds(), s.selected() */ });
+```
+
+The canvas draws and clips to the same shapes, with a few more pieces for game UIs:
+
+```java
+g.shape(color, x, y, w, h, UiShape.polygon(6));          // fill; strokeShape and gradientShape too
+g.withClip(UiShape.circle(), x, y, 32, 32, () -> ...);    // a round avatar or a masked image
+g.shadow(0x80000000, 10, 0, 4, x, y, w, h, UiShape.slant(12)); // shadow and glow follow the outline
+g.innerShadow(0x90000000, 8, x, y, w, h, 6);              // a sunken well
+g.ellipse(color, x, y, w, h);  g.strokeEllipse(color, 1.5F, x, y, w, h);
+g.strokeArc(accent, 5, cx, cy, 20, -90, 360 * progress, true); // a progress ring or cooldown
+g.pie(0x80000000, cx, cy, 20, -90, 360 * cooldown);       // a cooldown wedge
+g.path()...strokeGradient(from, to, 0, 2);                // a fading border on any path
+g.path()...strokeDashed(color, 1.5F, 4);                  // a dashed drop target
+```
+
 ## Finite animation
 
 `ui.animate` retains a value by id. The first target is adopted immediately. When a later paint

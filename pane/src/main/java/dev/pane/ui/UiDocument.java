@@ -23,6 +23,7 @@ public final class UiDocument {
     private final boolean labelTooltips;
     private final UiInputStyle inputStyle;
     private final UiMenuStyle menuStyle;
+    private final UiShape controlShape;
 
     private UiDocument(Builder builder) {
         title = builder.title;
@@ -42,6 +43,7 @@ public final class UiDocument {
         labelTooltips = builder.labelTooltips;
         inputStyle = builder.inputStyle == null ? UiInputStyle.defaults() : builder.inputStyle;
         menuStyle = builder.menuStyle == null ? UiMenuStyle.defaults() : builder.menuStyle;
+        controlShape = builder.controlShape;
         if (pages.isEmpty()) throw new IllegalStateException("A UI document needs at least one page");
         var pageIds = new java.util.HashSet<String>();
         for (UiPage page : pages) {
@@ -102,6 +104,9 @@ public final class UiDocument {
     /** The style of menus and dropdown lists opened without one. */
     public UiMenuStyle menuStyle() { return menuStyle; }
 
+    /** The outline built-in controls take in place of their rounded corners, when the document sets one. */
+    public java.util.Optional<UiShape> controlShape() { return java.util.Optional.ofNullable(controlShape); }
+
     /** The page with id {@code id}, or null. */
     public UiPage page(String id) {
         if (id == null) return null;
@@ -131,6 +136,7 @@ public final class UiDocument {
         private boolean labelTooltips = true;
         private UiInputStyle inputStyle;
         private UiMenuStyle menuStyle;
+        private UiShape controlShape;
 
         private Builder(String title) { this.title = title == null ? "Client UI" : title; }
 
@@ -209,6 +215,17 @@ public final class UiDocument {
 
         /** Styles every menu and dropdown list opened without a style of its own. */
         public Builder menuStyle(UiMenuStyle menuStyle) { this.menuStyle = menuStyle; return this; }
+
+        /**
+         * Gives every built-in control the outline {@code shape} in place of the theme's rounded
+         * corners, so a whole screen turns cut-corner, square, pill or slanted in one call:
+         * {@code .controlShape(UiShape.chamfer(4))}. It covers buttons and dropdown triggers without a
+         * radius or shape of their own, toggles, checkboxes, tabs, steppers, key bindings, progress
+         * bars, sliders, badges, tags, cards and text fields whose style sets no radius. Radio buttons
+         * stay round. Styled and shaped buttons take the shape as their pointer target; the smaller
+         * controls keep their rectangles. Null keeps the theme's radii.
+         */
+        public Builder controlShape(UiShape shape) { controlShape = shape; return this; }
 
         /** The finished document. */
         public UiDocument build() { return new UiDocument(this); }

@@ -245,6 +245,44 @@ public final class UiCanvas {
         graphics.draw(new Ellipse2D.Float(centerX - radius, centerY - radius, radius * 2, radius * 2));
     }
 
+    /** Fills the ellipse filling the bounds. */
+    public void ellipse(int color, float x, float y, float width, float height) {
+        if (width <= 0 || height <= 0) return;
+        graphics.setColor(awtColor(color));
+        graphics.fill(new Ellipse2D.Float(x, y, width, height));
+    }
+
+    /** Outlines the ellipse filling the bounds; the stroke lies wholly inside them. */
+    public void strokeEllipse(int color, float stroke, float x, float y, float width, float height) {
+        if (width <= 0 || height <= 0 || stroke <= 0) return;
+        float half = stroke / 2F;
+        graphics.setColor(awtColor(color));
+        graphics.setStroke(new BasicStroke(stroke));
+        graphics.draw(new Ellipse2D.Float(x + half, y + half, Math.max(0, width - stroke), Math.max(0, height - stroke)));
+    }
+
+    /**
+     * Strokes part of a circle, centred on its radius: the track and the fill of a progress ring,
+     * a cooldown sweep or a gauge. Angles are clockwise from east; {@code -90} starts at the top.
+     * Round caps soften the ends, square caps cut them straight.
+     */
+    public void strokeArc(int color, float stroke, float centerX, float centerY, float radius,
+                          float startDegrees, float sweepDegrees, boolean roundCaps) {
+        if (radius <= 0 || stroke <= 0 || sweepDegrees == 0) return;
+        graphics.setColor(awtColor(color));
+        graphics.setStroke(new BasicStroke(stroke, roundCaps ? BasicStroke.CAP_ROUND : BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+        graphics.draw(new java.awt.geom.Arc2D.Float(centerX - radius, centerY - radius, radius * 2, radius * 2,
+            -startDegrees, -sweepDegrees, java.awt.geom.Arc2D.OPEN));
+    }
+
+    /** Fills a pie slice from the centre, such as a cooldown overlay or a chart wedge; angles as {@link #strokeArc}. */
+    public void pie(int color, float centerX, float centerY, float radius, float startDegrees, float sweepDegrees) {
+        if (radius <= 0 || sweepDegrees == 0) return;
+        graphics.setColor(awtColor(color));
+        graphics.fill(new java.awt.geom.Arc2D.Float(centerX - radius, centerY - radius, radius * 2, radius * 2,
+            -startDegrees, -sweepDegrees, java.awt.geom.Arc2D.PIE));
+    }
+
     /** Fills a closed polygon from x, y pairs. */
     public void polygon(int color, float... points) {
         if (points.length < 6 || points.length % 2 != 0) return;
@@ -262,6 +300,41 @@ public final class UiCanvas {
     /** A free-form shape built from lines and curves. */
     public UiPath path() {
         return new UiPath(graphics);
+    }
+
+    /** A path that starts as {@code outline}. */
+    UiPath path(Shape outline) {
+        return new UiPath(graphics, outline);
+    }
+
+    // ---------------------------------------------------------------- shapes
+
+    /** Fills {@code shape} fitted to the bounds, such as {@code UiShape.pill()} or {@code UiShape.chamfer(6)}. */
+    public void shape(int color, float x, float y, float width, float height, UiShape shape) {
+        if (shape == null) { fill(color, x, y, width, height); return; }
+        shape.outline(this, x, y, width, height).fill(color);
+    }
+
+    /** Fills {@code shape} with a linear ramp between two colours, angled in degrees clockwise from east. */
+    public void gradientShape(int from, int to, float degrees, float x, float y, float width, float height, UiShape shape) {
+        (shape == null ? UiShape.rect() : shape).outline(this, x, y, width, height).fillGradient(from, to, degrees);
+    }
+
+    /**
+     * Outlines {@code shape}; the stroke lies wholly inside the given bounds, like
+     * {@link #strokeRoundRect}, so a fill and its border line up.
+     */
+    public void strokeShape(int color, float stroke, float x, float y, float width, float height, UiShape shape) {
+        if (stroke <= 0) return;
+        float half = stroke / 2F;
+        (shape == null ? UiShape.rect() : shape).outline(this, x + half, y + half, Math.max(0, width - stroke), Math.max(0, height - stroke))
+            .stroke(color, stroke, false);
+    }
+
+    /** Clips to {@code shape} fitted to the bounds, such as a round avatar or a cut-corner card. */
+    public void withClip(UiShape shape, float x, float y, float width, float height, Runnable painter) {
+        if (shape == null) { withClip(x, y, width, height, painter); return; }
+        withClip(shape.outline(this, x, y, width, height), painter);
     }
 
     /**
@@ -371,6 +444,52 @@ public final class UiCanvas {
             graphics.fill(roundShape(x - grow[i] + offsetX, y - grow[i] + offsetY,
                 width + grow[i] * 2, height + grow[i] * 2, radius + grow[i]));
         }
+    }
+
+    /**
+     * Soft shadow following any {@link UiShape}, such as a slanted or cut-corner panel, built the
+     * same way as the rounded one: stacked translucent rings that grow out from the outline.
+     */
+    public void shadow(int color, float spread, float offsetX, float offsetY,
+                       float x, float y, float width, float height, UiShape shape) {
+        if (spread <= 0) return;
+        if (shape == null) { shadow(color, spread, offsetX, offsetY, x, y, width, height, 0F); return; }
+        int steps = Math.max(3, Math.min(10, Math.round(spread)));
+        int baseAlpha = (color >>> 24) & 0xFF;
+        Shape outline = shape.outline(this, x + offsetX, y + offsetY, width, height).shape();
+        var core = new java.awt.geom.Area(outline);
+        for (int i = steps; i >= 1; i--) {
+            float grow = spread * i / steps;
+            int a = Math.max(1, Math.round(baseAlpha * (1F - (float) i / (steps + 1)) / steps * 2.2F));
+            var ring = new java.awt.geom.Area(new BasicStroke(grow * 2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(outline));
+            ring.add(core);
+            graphics.setColor(awtColor(alpha(color, a)));
+            graphics.fill(ring);
+        }
+    }
+
+    /** Coloured glow around any {@link UiShape}. Reads as light rather than shade. */
+    public void glow(int color, float spread, float x, float y, float width, float height, UiShape shape) {
+        shadow(color, spread, 0, 0, x, y, width, height, shape);
+    }
+
+    /**
+     * Shade cast inward from the edges of a rounded rectangle, so it reads as a sunken well, a
+     * pressed key or an inset slot. {@code spread} is how far the shade reaches in from the edge.
+     */
+    public void innerShadow(int color, float spread, float x, float y, float width, float height, float radius) {
+        if (spread <= 0 || width <= 0 || height <= 0) return;
+        int steps = Math.max(3, Math.min(12, Math.round(spread)));
+        int baseAlpha = (color >>> 24) & 0xFF;
+        withRoundedClip(x, y, width, height, radius, () -> {
+            for (int i = 1; i <= steps; i++) {
+                float reach = spread * i / steps;
+                int a = Math.max(1, Math.round(baseAlpha / (float) steps * 1.6F * (1F - (i - 1F) / steps)));
+                graphics.setColor(awtColor(alpha(color, a)));
+                graphics.setStroke(new BasicStroke(reach * 2, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                graphics.draw(roundShape(x, y, width, height, radius));
+            }
+        });
     }
 
     /**
@@ -1977,7 +2096,7 @@ public final class UiCanvas {
         return new RoundRectangle2D.Float(x, y, width, height, arc, arc);
     }
 
-    private static Path2D.Float cornerShape(float x, float y, float width, float height,
+    static Path2D.Float cornerShape(float x, float y, float width, float height,
                                             float topLeft, float topRight, float bottomRight, float bottomLeft) {
         float limit = Math.min(width, height) / 2;
         float tl = Math.max(0, Math.min(limit, topLeft));

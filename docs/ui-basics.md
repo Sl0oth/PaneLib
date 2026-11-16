@@ -499,6 +499,12 @@ String section = ui.tabs("settings-tabs", "settings-section", List.of(
 ), x, y + 58, 280, 32, "appearance");
 ```
 
+None of these is stuck with one look. Tabs also come as styled buttons
+(`ui.tabs(id, key, items, x, y, w, h, gap, fallback, style, selectedStyle)`), every control takes a
+document or scoped `controlShape`, and `paintedToggle`, `paintedCheckbox`, `paintedRadio` and
+`paintedTabs` let you draw them entirely while Pane keeps their input. See
+[shapes and looks](drawing-and-theming.md#shapes-and-looks).
+
 `iconButton` accepts any `UiIcon` (or your own `UiSymbol`); see the full list in
 [drawing and theming](drawing-and-theming.md). Use `UiCanvas.path()` for a brand-specific icon.
 

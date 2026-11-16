@@ -4,14 +4,30 @@ package dev.pane.ui;
  * Optional per-button paint overrides. Unset values inherit sensible theme defaults.
  * This is the fully custom recipe; {@link UiContext.ButtonStyle} instead picks one of Pane's four
  * built-in looks. Set one for a whole document with {@link UiDocument.Builder#buttonStyle}.
+ * <p>
+ * Beyond colours and a radius, a style can give the button any {@link UiShape} (pill, circle,
+ * cut corners, slanted, a polygon or your own outline), a gradient fill, separate hover colours for
+ * the text and border, and an underline, so an outline, ghost, underline-only or game-style button
+ * is one style rather than a hand-painted control. The pointer target and the focus ring follow
+ * the shape. Derive a variant, such as a selected tab, with {@link #toBuilder()}.
  */
 public final class UiButtonStyle {
     private final Integer background, hoverBackground, pressedBackground, border, text, focus, shadow;
     private final Float radius, borderWidth, textSize, shadowSpread, shadowOffsetX, shadowOffsetY;
     private final Integer fontStyle;
     private final String fontFamily;
+    private final UiShape shape;
+    private final Integer gradientTo, hoverText, hoverBorder, underline;
+    private final Float gradientDegrees, underlineWidth;
 
     private UiButtonStyle(Builder b) {
+        shape = b.shape;
+        gradientTo = b.gradientTo;
+        gradientDegrees = b.gradientDegrees;
+        hoverText = b.hoverText;
+        hoverBorder = b.hoverBorder;
+        underline = b.underline;
+        underlineWidth = b.underlineWidth;
         background = b.background;
         hoverBackground = b.hoverBackground;
         pressedBackground = b.pressedBackground;
@@ -61,6 +77,33 @@ public final class UiButtonStyle {
     public Integer fontStyle() { return fontStyle; }
     /** The font family, or null when unset, which uses the default. */
     public String fontFamily() { return fontFamily; }
+    /** The outline, or null when unset, which uses the rounded rectangle of {@link #radius()}. */
+    public UiShape shape() { return shape; }
+    /** The colour a gradient fill ends on, or null for a flat fill. */
+    public Integer gradientTo() { return gradientTo; }
+    /** The direction of a gradient fill in degrees clockwise from east, or null for a flat fill. */
+    public Float gradientDegrees() { return gradientDegrees; }
+    /** The text colour while hovered, or null to keep the text colour. */
+    public Integer hoverText() { return hoverText; }
+    /** The border colour while hovered, or null to keep the border colour. */
+    public Integer hoverBorder() { return hoverBorder; }
+    /** The colour of a bar along the bottom edge, or null for none. */
+    public Integer underline() { return underline; }
+    /** The thickness of the bar along the bottom edge, or null for none. */
+    public Float underlineWidth() { return underlineWidth; }
+
+    /** A builder holding every value of this style, to make a variant: {@code style.toBuilder().background(accent).build()}. */
+    public Builder toBuilder() {
+        Builder b = new Builder();
+        b.background = background; b.hoverBackground = hoverBackground; b.pressedBackground = pressedBackground;
+        b.border = border; b.text = text; b.focus = focus; b.shadow = shadow;
+        b.radius = radius; b.borderWidth = borderWidth; b.textSize = textSize;
+        b.shadowSpread = shadowSpread; b.shadowOffsetX = shadowOffsetX; b.shadowOffsetY = shadowOffsetY;
+        b.fontStyle = fontStyle; b.fontFamily = fontFamily; b.shape = shape;
+        b.gradientTo = gradientTo; b.gradientDegrees = gradientDegrees; b.hoverText = hoverText; b.hoverBorder = hoverBorder;
+        b.underline = underline; b.underlineWidth = underlineWidth;
+        return b;
+    }
 
     /** Collects values for one style; any left unset uses the default. */
     public static final class Builder {
@@ -71,6 +114,9 @@ public final class UiButtonStyle {
         private Float radius, borderWidth, textSize, shadowSpread, shadowOffsetX, shadowOffsetY;
         private Integer fontStyle;
         private String fontFamily;
+        private UiShape shape;
+        private Integer gradientTo, hoverText, hoverBorder, underline;
+        private Float gradientDegrees, underlineWidth;
 
         /** Sets the background colour, as ARGB. */
         public Builder background(int value) { background = value; return this; }
@@ -102,6 +148,36 @@ public final class UiButtonStyle {
             shadowOffsetX = offsetX;
             shadowOffsetY = offsetY;
             return this;
+        }
+
+        /**
+         * Gives the button an outline other than a rounded rectangle: {@code UiShape.pill()},
+         * {@code circle()}, {@code chamfer(6)}, {@code slant(10)}, {@code polygon(6)} or your own.
+         * The border, shadow, focus ring and pointer target all follow it. Null goes back to {@link #radius}.
+         */
+        public Builder shape(UiShape value) { shape = value; return this; }
+
+        /**
+         * Fills the button with a ramp from {@code from} to {@code to}, angled in degrees clockwise
+         * from east (90 runs top to bottom). Hover and press tint both ends.
+         */
+        public Builder gradient(int from, int to, float degrees) {
+            background = from; gradientTo = to; gradientDegrees = degrees; return this;
+        }
+
+        /** Sets the text and icon colour while hovered, as ARGB, such as an outline button whose label inverts as it fills. */
+        public Builder hoverText(int value) { hoverText = value; return this; }
+
+        /** Sets the border colour while hovered, as ARGB. */
+        public Builder hoverBorder(int value) { hoverBorder = value; return this; }
+
+        /**
+         * Draws a bar {@code thickness} units tall along the bottom edge, inside the shape: with a
+         * transparent background and {@code borderWidth(0)} this is an underline-only button or tab.
+         * A zero thickness removes it.
+         */
+        public Builder underline(int color, float thickness) {
+            underline = color; underlineWidth = Math.max(0, thickness); return this;
         }
 
         /** The finished, immutable style. */

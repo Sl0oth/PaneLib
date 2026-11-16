@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+### Any shape, any look, for the built-in controls
+
+Built-in controls took a corner radius and nothing else, so every screen came out as rounded boxes
+or, copying the game-menu showcases, slanted ones. Now:
+
+- `UiShape` is an outline fitted to any bounds: `rect()`, `rounded(r)` or each corner its own,
+  `pill()`, `circle()`, `chamfer(cut)`, `slant(s)`, `polygon(sides)`, `squircle(amount)`, or a lambda
+  of your own.
+- `UiButtonStyle.builder().shape(UiShape.circle())` gives a button, icon button, menu trigger, dropdown
+  or dialog button that shape. Its border, shadow, focus ring and pointer target follow it, so a round
+  icon button takes no click in its corners.
+- `UiButtonStyle` also gains `gradient(from, to, degrees)`, `hoverText`, `hoverBorder` and
+  `underline(color, thickness)`, for outline, ghost, underline-only and gradient buttons, and
+  `toBuilder()` to derive a variant.
+- `UiDocument.builder(...).controlShape(UiShape.chamfer(4))` gives every built-in control that shape in
+  place of the theme's rounded corners: buttons, toggles, checkboxes, tabs, sliders, steppers, key
+  bindings, progress bars, badges, tags, cards and text fields. `ui.withControlShape(shape, painter)`
+  does the same for one part of a page, and `ui.withTheme(theme, painter)` paints one part in another
+  theme's colours and accent.
+- `ui.tabs(id, key, items, x, y, w, h, gap, fallback, style, selectedStyle)` draws tabs as styled
+  buttons: pills, cut plates, slanted shards or underlined words.
+- `paintedToggle`, `paintedCheckbox`, `paintedRadio` and `paintedTabs` hand a painter the control's
+  `UiChoiceState` (chosen, an animated amount, hover, press, focus, bounds) while Pane keeps the
+  click, keyboard, focus ring, narration and stored value, as `paintedButton` and `paintedSlider` do.
+
+### More to draw
+
+- `canvas.shape`, `strokeShape`, `gradientShape` and `withClip(shape, ...)` draw and clip to any
+  `UiShape`: `canvas.withClip(UiShape.circle(), x, y, 32, 32, () -> ...)` is a round avatar.
+- `canvas.ellipse`, `strokeEllipse`, `strokeArc` (progress rings, gauges, cooldowns) and `pie`.
+- `canvas.shadow(..., UiShape)` and `glow(..., UiShape)` follow a slanted or cut outline;
+  `innerShadow` shades a sunken well from its edges inward.
+- `path.strokeGradient`, `path.strokeDashed` and `path.contains` for any path.
+
 ## 1.0.0-beta.4 — settings forms, new controls, clickable HUDs and high refresh rates
 
 ### Faster and lighter
