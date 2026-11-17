@@ -35,6 +35,7 @@ public final class PaneDemoClient implements ClientModInitializer {
     private final ApiImprovementsTest apiTest = Boolean.getBoolean("pane.demo.apiTest") ? new ApiImprovementsTest() : null;
     private final EaseOfUseAuditTest easeTest = Boolean.getBoolean("pane.demo.easeTest") ? new EaseOfUseAuditTest() : null;
     private final LooksAuditTest looksTest = Boolean.getBoolean("pane.demo.looksTest") ? new LooksAuditTest() : null;
+    private final MonitorAuditTest monitorTest = Boolean.getBoolean("pane.demo.monitorTest") ? new MonitorAuditTest() : null;
     private final GameMenusAuditTest menuTest = Boolean.getBoolean("pane.demo.menuTest") ? new GameMenusAuditTest() : null;
     private final PlayerPreviewAuditTest playerPreviewTest = Boolean.getBoolean("pane.demo.playerPreviewTest") ? new PlayerPreviewAuditTest() : null;
     private final WayfarerAuditTest wayfarerTest = Boolean.getBoolean("pane.demo.wayfarerTest") ? new WayfarerAuditTest() : null;
@@ -78,6 +79,7 @@ public final class PaneDemoClient implements ClientModInitializer {
             if (easeTest != null) { easeTest.tick(client); return; }
             if (menuTest != null) { menuTest.tick(client); return; }
             if (looksTest != null) { looksTest.tick(client); return; }
+            if (monitorTest != null) { monitorTest.tick(client); return; }
             ExampleHudController.tick(client);
             while (OPEN_DEMO.consumeClick()) client.gui.setScreen(ExampleGallery.createScreen(client.gui.screen()));
             while (TOGGLE_HUD.consumeClick()) ExampleHudController.toggle();
