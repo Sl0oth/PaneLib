@@ -156,6 +156,8 @@ public class UiScreen extends Screen {
     private String hoveredId;
     private String pressedId;
     private String focusedId;
+    /** The modal panel the last page paint showed, or null; while it shows only its controls take input. */
+    private UiInteractionState.Modal pageModal;
     private final java.util.ArrayDeque<FocusScope> focusScopes = new java.util.ArrayDeque<>();
     private FocusRestore pendingFocus, dialogRestore;
     /** Control that should take focus once a paint registers it, such as a field still animating in. */
@@ -514,6 +516,10 @@ public class UiScreen extends Screen {
         if (id == null) return false;
         if (openDialogId != null) return id.equals("dialog-cancel") || id.equals("dialog-confirm") || id.equals("dialog-backdrop") || id.equals("dialog-body");
         if (openMenuId != null && !id.equals(openMenuId) && !id.equals(menuBodyId()) && !id.startsWith("menu:" + openMenuId + ":")) return false;
+        if (pageModal != null && focusScopes.isEmpty()) {
+            if (openMenuId != null && pageModal.allows(openMenuId) && (id.startsWith("menu:" + openMenuId + ":") || id.equals(menuBodyId()))) return true;
+            return pageModal.allows(id);
+        }
         if (focusScopes.isEmpty()) return true;
         if (openMenuId != null && focusScopes.peekLast().controls().contains(openMenuId)
                 && (id.startsWith("menu:" + openMenuId + ":") || id.equals(menuBodyId()))) return true;
@@ -1068,6 +1074,13 @@ public class UiScreen extends Screen {
         return null;
     }
 
+    /** Escape or a click outside a dismissable modal: its key turns false, as a toggle would. */
+    private void closeModal(UiInteractionState.Modal modal) {
+        Object previous = state.put(modal.key, false);
+        repaintForKey(modal.key);
+        if (!Boolean.FALSE.equals(previous)) eventListener.onEvent("value", modal.key, "false");
+    }
+
     private Optional<UiHitRegion> keyboardRegion(String id) {
         UiMenuItem item = menuItem(id);
         if (item != null) return Optional.of(new UiHitRegion(id,
@@ -1578,11 +1591,11 @@ public class UiScreen extends Screen {
             UiEditorViewport editor=interactions.editors.get(region.id());
             if(editor!=null&&editor.stale)return true;
         }
-        if (openDialogId == null && openMenuId == null && focusScopes.isEmpty() && options.clickHandler().mouseClicked(this,
+        if (openDialogId == null && openMenuId == null && focusScopes.isEmpty() && pageModal == null && options.clickHandler().mouseClicked(this,
             new UiClickEvent(region == null ? null : region.id(), event, doubleClick, layoutX, layoutY))) {
             return true;
         }
-        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && openDialogId == null && focusScopes.isEmpty()) {
+        if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT && openDialogId == null && focusScopes.isEmpty() && pageModal == null) {
             if (openMenuId != null) closeMenu(true);
             UiHitRegion target = regionAt(layoutX, layoutY);
             String menuId = target == null ? null : UiMenu.CONTEXT_PREFIX + target.id();
@@ -1595,7 +1608,7 @@ public class UiScreen extends Screen {
         }
         if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
         if (region == null) {
-            if (!focusScopes.isEmpty() || openDialogId != null) return true;
+            if (!focusScopes.isEmpty() || openDialogId != null || pageModal != null) return true;
             if (openMenuId != null) {
                 closeMenu(true);
                 return true;
@@ -1604,6 +1617,9 @@ public class UiScreen extends Screen {
         }
         if ((region.id().equals("dialog-body") && openDialogId != null)
                 || (openMenuId != null && region.id().equals(menuBodyId()))) return true;
+        // The modal's panel background swallows a click; so does the scrim of one that only its own control closes.
+        if (pageModal != null && pageModal.surface(region.id())
+                && !(pageModal.dismissable && region.id().equals(pageModal.scrimId()))) return true;
         if (openMenuId != null && !isMenuRegion(region)) closeMenu(false);
         boolean extendSelection = Objects.equals(focusedId, region.id())
             && (event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
@@ -1783,7 +1799,7 @@ public class UiScreen extends Screen {
             region = scrollAt(mouseX * scale, mouseY * scale, false);
             if (region == null) region = scrollAt(mouseX * scale, mouseY * scale, true);
         }
-        if (region == null || region.maxOffset() <= 0 || amount == 0) return !focusScopes.isEmpty();
+        if (region == null || region.maxOffset() <= 0 || amount == 0) return !focusScopes.isEmpty() || pageModal != null;
         String key = region.id();
         long now = System.nanoTime();
         double displayed = scrollOffset(key);
@@ -1844,6 +1860,10 @@ public class UiScreen extends Screen {
         if (event.key() == GLFW.GLFW_KEY_ESCAPE && !focusScopes.isEmpty()) {
             focusScopes.peekLast().onEscape().run(); return true;
         }
+        if (event.key() == GLFW.GLFW_KEY_ESCAPE && pageModal != null) {
+            if (pageModal.dismissable) closeModal(pageModal);
+            return true;
+        }
         if (openDialogId != null && dialogLayout != null) {
             float line=dialogLayout.scrollStep(dialogOffset);
             float page=Math.max(1,dialogLayout.content().height()-line);
@@ -1859,7 +1879,7 @@ public class UiScreen extends Screen {
         if (handleMenuKey(event)) return true;
         UiInputRegion input = inputRegion(focusedId);
         if (input != null && handleTextKey(input, event)) return true;
-        if (focusScopes.isEmpty() && openDialogId == null && openMenuId == null && options.keyHandler().keyPressed(this, event)) return true;
+        if (focusScopes.isEmpty() && openDialogId == null && openMenuId == null && pageModal == null && options.keyHandler().keyPressed(this, event)) return true;
         if (input == null && handleSliderKey(event)) return true;
         if (event.key() == GLFW.GLFW_KEY_TAB) return moveFocus((event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0);
         if (focusedId != null && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER
@@ -1868,21 +1888,21 @@ public class UiScreen extends Screen {
             startInteraction(100, focusedId);
             return true;
         }
-        if (input == null && focusScopes.isEmpty() && openDialogId == null && openMenuId == null && document.pageShortcuts() && event.modifiers() == 0) {
+        if (input == null && focusScopes.isEmpty() && openDialogId == null && openMenuId == null && pageModal == null && document.pageShortcuts() && event.modifiers() == 0) {
             int index = event.key() - GLFW.GLFW_KEY_1;
             if (index >= 0 && index <= 8 && index < document.pages().size()) {
                 showPage(document.pages().get(index).id());
                 return true;
             }
         }
-        if (!focusScopes.isEmpty() || openDialogId != null || openMenuId != null) return true;
+        if (!focusScopes.isEmpty() || openDialogId != null || openMenuId != null || pageModal != null) return true;
         return super.keyPressed(event);
     }
 
     @Override
     public boolean charTyped(CharacterEvent event) {
         UiInputRegion input = inputRegion(focusedId);
-        if (input == null || !event.isAllowedChatCharacter()) return !focusScopes.isEmpty() || openDialogId != null;
+        if (input == null || !event.isAllowedChatCharacter()) return !focusScopes.isEmpty() || openDialogId != null || pageModal != null;
         // Characters typed while composing, or in the frame a composition ended, are its commit.
         committing = preedit != null || compositionEndedFrame == frameCount;
         try { replaceTextSelection(input, event.codepointAsString()); }
@@ -1995,6 +2015,16 @@ public class UiScreen extends Screen {
                 repaintForKey(key);
                 eventListener.onEvent("value", key, value);
             }
+            return;
+        }
+        if (action.startsWith("clear:")) {
+            // A search field's clear button: select everything and delete it, so it undoes as one edit.
+            UiInputRegion input = inputRegion(action.substring("clear:".length()));
+            if (input == null || input.readOnly()) return;
+            focus(input.id());
+            textAnchor = 0;
+            textCursor = editingValue(input).length();
+            replaceTextSelection(input, "");
             return;
         }
         if (action.startsWith("toggle:")) {
@@ -2247,7 +2277,8 @@ public class UiScreen extends Screen {
     /** Focuses a registered, scope-eligible control, revealing it through ordinary scroll ancestors. */
     public boolean focus(String id) {
         if (id != null && (!focusAllowed(id) || (region(id).isEmpty() && !interactions.targets.containsKey(id) && menuItem(id) == null)
-                || id.equals("dialog-backdrop") || id.equals("dialog-body") || (openMenuId != null && id.equals(menuBodyId())))) return false;
+                || id.equals("dialog-backdrop") || id.equals("dialog-body") || (openMenuId != null && id.equals(menuBodyId()))
+                || pageModal != null && pageModal.surface(id))) return false;
         var revealed = interactions.reveal(id);
         if (!revealed.isEmpty()) {
             revealed.forEach(scrollMotions::remove);
@@ -2290,8 +2321,8 @@ public class UiScreen extends Screen {
         if (openDialogId == null && openMenuId == null) focusable.addAll(toastOverlay.hits());
         focusable.addAll(virtual.hits);
         focusable.removeIf(hit -> !focusAllowed(hit.id()) || hit.id().equals("dialog-backdrop") || hit.id().equals("dialog-body")
-            || (openMenuId != null && !hit.id().startsWith("menu:" + openMenuId + ":")));
-        if (focusable.isEmpty()) return !focusScopes.isEmpty() || openDialogId != null;
+            || (openMenuId != null && !hit.id().startsWith("menu:" + openMenuId + ":")) || pageModal != null && pageModal.surface(hit.id()));
+        if (focusable.isEmpty()) return !focusScopes.isEmpty() || openDialogId != null || pageModal != null;
         int current = -1;
         for (int i = 0; i < focusable.size(); i++) {
             if (focusable.get(i).id().equals(focusedId)) {
@@ -2895,6 +2926,9 @@ public class UiScreen extends Screen {
             rebuildPopupSurface(canvas, nextMenus, nextDialogs, nextHits, layoutWidth, layoutHeight);
 
             hitRegions = List.copyOf(nextHits);
+            pageModal = live.modal;
+            // A control beneath a modal that just opened keeps no keyboard focus.
+            if (pageModal != null && focusedId != null && !focusAllowed(focusedId)) focus(null);
             reconcileSliderDrag();
             scrollRegions = List.copyOf(nextScrollRegions);
             inputRegions = List.copyOf(nextInputRegions);

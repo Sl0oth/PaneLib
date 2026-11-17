@@ -79,10 +79,36 @@ final class UiInteractionState {
         /** The type each text input painted with this paint. */
         final Map<String, UiInputTypography> typography = new HashMap<>();
 
+        /** The modal panel this paint showed, or null; only its own controls take input. */
+        Modal modal;
+
         void clear() {
             pointerAreas.clear(); dragBounds.clear(); refreshes.clear(); scopes.clear(); interactionReads.clear(); interactionMotionRead = false; motionRead = false; valueChanges.clear();
-            narrations.clear(); namedNarrations.clear(); typography.clear();
+            narrations.clear(); namedNarrations.clear(); typography.clear(); modal = null;
         }
+    }
+
+    /**
+     * A {@link UiContext#modal} shown this paint: the boolean {@code key} that keeps it open, whether
+     * Escape and a click outside close it, and the ids of the controls painted inside it, which are
+     * the only ones that take pointer, keyboard and scroll input while it shows.
+     */
+    static final class Modal {
+        final String id, key;
+        final boolean dismissable;
+        final Set<String> controls = new HashSet<>();
+        /** True while the modal's painter runs, so the controls it registers are collected. */
+        boolean collecting = true;
+
+        Modal(String id, String key, boolean dismissable) { this.id = id; this.key = key; this.dismissable = dismissable; }
+
+        /** The scrim's id: a click on it is a click outside the panel. */
+        String scrimId() { return id; }
+        /** The panel's own background, which swallows clicks that miss its controls. */
+        String panelId() { return id + ":panel"; }
+        /** The scrim and the panel background take clicks but never keyboard focus. */
+        boolean surface(String target) { return scrimId().equals(target) || panelId().equals(target); }
+        boolean allows(String target) { return controls.contains(target); }
     }
 
     UiInteractionState() { this(new HashMap<>()); }

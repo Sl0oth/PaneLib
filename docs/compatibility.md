@@ -56,6 +56,9 @@ in the changelog:
 |---|---|---|
 | `UiShape`, `UiButtonStyle.shape`, `gradient`, `underline`, `UiDocument.Builder.controlShape`, `UiContext.withControlShape`, `withTheme` | 1.0.0-beta.5 | New; which controls follow a control shape, and how each fits it, may be tuned. |
 | `UiContext.paintedToggle`, `paintedCheckbox`, `paintedRadio`, `paintedTabs`, `UiChoiceState` | 1.0.0-beta.5 | New; the state handed to a painter may grow. |
+| `UiContext.modal` | 1.0.0-beta.5 | New; the panel's default look and what a click outside does may be tuned. |
+| `UiContext.searchField`, `progressRing`, `spinner`, the styled `progress` and `badge` overloads | 1.0.0-beta.5 | New; default sizes, colours and spin speed may be tuned. |
+| The `enabled` overloads of `toggle`, `checkbox`, `radio`, `tabs`, `slider`, `stepper`, `keybind`, `textField` | 1.0.0-beta.5 | New; how dim a disabled control is may be tuned. |
 | `UiCanvas.shape`, `strokeShape`, `gradientShape`, `ellipse`, `strokeArc`, `pie`, `innerShadow`, `UiPath.strokeGradient`, `strokeDashed`, `contains` | 1.0.0-beta.5 | New; edge quality and parameter ranges may be tuned. |
 | `UiTextEffect`, `UiCanvas.rays`, `UiContext.loop`, `pulse` | 1.0.0-beta.4 | New; the look of effects and how loops pace repaints may be tuned. |
 | `UiForm`, `UiContext.form` | 1.0.0-beta.4 | New; row kinds and their spacing may grow. |

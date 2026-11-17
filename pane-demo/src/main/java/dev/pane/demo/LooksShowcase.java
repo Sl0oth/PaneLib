@@ -24,6 +24,10 @@ public final class LooksShowcase {
                         UiButtonStyle tab, UiButtonStyle tabOn, float tabGap) { }
 
     private static final Look[] LOOKS = looks();
+    /** How far below the toggle row the disabled toggle sits, for the fixture that clicks it. */
+    static final float DISABLED_ROW = 28;
+    /** The modal's state key: true while it shows; the look it takes is under {@code MODAL + ":look"}. */
+    static final String MODAL = "looks:modal";
 
     private LooksShowcase() { }
 
@@ -99,6 +103,12 @@ public final class LooksShowcase {
         return UiScreen.create(doc, NativeOverlayRenderer.NONE, (s, event) -> {
             if (event.type() != UiEventType.ACTION) return;
             if (event.key().equals("back")) { s.onClose(); return; }
+            if (event.key().endsWith(":more")) {
+                // Each look's Options button opens the same modal in that look.
+                s.setValue(MODAL + ":look", event.key().substring(0, event.key().indexOf(':')));
+                s.setValue(MODAL, true);
+            }
+            if (event.key().equals("modal:close")) s.setValue(MODAL, false);
             s.setValue("last", event.key());
             s.setValue("clicks", s.numberValue("clicks", 0) + 1);
             s.invalidate();
@@ -117,13 +127,35 @@ public final class LooksShowcase {
         if (!last.isEmpty()) g.text("Last action: " + last, w - m - 330, 34, 10, 0xFF929BAA, Font.PLAIN, MONO);
         ui.button("back", "Back", "back", w - m - 80, 26, 80, 28,
             UiButtonStyle.builder().background(0xFF1B1E22).hoverBackground(0xFF262A30).text(0xFFF2F4F7).shape(UiShape.pill()).build());
-        float top = 92, gap = 16, colW = (w - m * 2 - gap * 4) / 5, colH = 470;
+        float top = 92, gap = 16, colW = (w - m * 2 - gap * 4) / 5, colH = 500;
         for (int i = 0; i < LOOKS.length; i++) {
             Look look = LOOKS[i];
             float x = m + i * (colW + gap);
             ui.withTheme(look.theme(), themed -> themed.withControlShape(look.shape(), styled -> column(styled, look, x, top, colW, colH)));
         }
-        shapes(ui, m, top + colH + 22, w - m * 2);
+        shapes(ui, m, top + colH + 18, w - m * 2);
+        // Last, so it covers the page: the modal the Options buttons open, in the look that opened it.
+        String lookId = ui.stringValue(MODAL + ":look", "soft");
+        for (Look look : LOOKS) if (look.id().equals(lookId))
+            ui.withTheme(look.theme(), themed -> themed.withControlShape(look.shape(), styled -> modal(styled, look)));
+    }
+
+    /** One call: a dimmed page, a centred panel, and only the panel's controls take input until it closes. */
+    private static void modal(UiContext ui, Look look) {
+        ui.modal("modal", MODAL, 360, 220, true, panel -> {
+            var g = panel.canvas();
+            var t = panel.theme();
+            var box = panel.content();
+            float x = box.x() + 22, y = box.y() + 20, iw = box.width() - 44;
+            g.text("Options", x, y, 16, t.text(), Font.BOLD, t.fontFamily());
+            g.text("Escape or a click outside closes it.", x, y + 24, 9, t.mutedText(), Font.PLAIN, t.fontFamily());
+            panel.spinner(x, y + 50, 22);
+            g.text("Looking for servers\u2026", x + 32, y + 55, 10, t.text(), Font.PLAIN, t.fontFamily());
+            panel.searchField("modal:find", "modal:find", "Filter servers", x, y + 86, iw, 28, "");
+            panel.toggle("modal:lan", "modal:lan", x, y + 130, true);
+            g.text("Show LAN games", x + 40, y + 133, 9, t.text(), Font.PLAIN, t.fontFamily());
+            panel.button("modal:close", "Done", "modal:close", x + iw - 90, y + box.height() - 64, 90, 28, look.primary());
+        });
     }
 
     private static void column(UiContext ui, Look look, float x, float y, float w, float h) {
@@ -140,11 +172,11 @@ public final class LooksShowcase {
         g.text(look.note(), px, cy + 26, 9, t.mutedText(), Font.PLAIN, family);
         cy += 50;
 
-        // Buttons: two styles that take the look's own shape or one of their own.
+        // Buttons: two styles that take the look's own shape or one of their own. Options opens a modal.
         float bw = Math.round(iw * .55F);
         ui.button(p + "play", "Play now", p + "play", px, cy, bw, 30, look.primary());
         ui.button(p + "more", "Options", p + "more", px + bw + 8, cy, iw - bw - 8, 30, look.secondary());
-        cy += 42;
+        cy += 40;
 
         // Icon buttons: round, hexagonal or diamond, and the pointer target is that shape.
         UiSymbol[] icons = {UiIcon.SETTINGS, UiIcon.STAR, UiIcon.PEOPLE};
@@ -152,11 +184,14 @@ public final class LooksShowcase {
         for (int k = 0; k < 3; k++)
             ui.iconButton(p + names[k], names[k].equals("gear") ? "Settings" : names[k].equals("star") ? "Favourite" : "Party",
                 icons[k], p + names[k], px + k * 38, cy, 32, look.icon(), true);
-        ui.badge("NEW", px + iw - 40, cy + 9, 15, t.accent(), t.accentText());
-        cy += 46;
+        // A badge in the chosen tab's style: its shape, fill and type.
+        var badge = look.tabOn().toBuilder().textSize(7).build();
+        float badgeX = px + iw - ui.canvas().textWidth("NEW", 7, badge.fontStyle() == null ? Font.BOLD : badge.fontStyle(), family) - 22;
+        ui.badge("NEW", badgeX, cy + 9, 15, badge);
+        cy += 42;
 
         ui.tabs(p + "tabs", p + "tab", TABS, px, cy, iw, 28, look.tabGap(), "play", look.tab(), look.tabOn());
-        cy += 42;
+        cy += 38;
 
         // A toggle and a checkbox: built in, or painted by hand while Pane keeps their input.
         if (look.id().equals("line")) {
@@ -188,6 +223,11 @@ public final class LooksShowcase {
         } else {
             ui.checkbox(p + "hints", p + "hints", "Hints", cx, cy, iw - (cx - px), true);
         }
+        cy += DISABLED_ROW;
+        // The same two controls, turned off: dimmed, and they take no click or Tab.
+        ui.toggle(p + "sync", p + "sync", px, cy, false, false);
+        g.text("Sync", px + 40, cy + 3, 9, UiCanvas.fade(t.text(), .5F), Font.PLAIN, family);
+        ui.checkbox(p + "locked", p + "locked", "Locked", cx, cy, iw - (cx - px), true, false);
         cy += 30;
 
         ui.radio(p + "easy", p + "level", "easy", "Easy", px, cy, 80, true);
@@ -196,13 +236,17 @@ public final class LooksShowcase {
 
         ui.slider(p + "volume", p + "volume", px + 2, cy, iw - 4, 0, 100, 65);
         cy += 24;
-        ui.progress(px, cy, iw, 8, .62);
-        cy += 20;
+        // A progress bar in the look's own colours with a ramp, and a ring beside it.
+        ui.progress(px, cy + 1, iw - 30, 8, .62, t.raisedSurface(), t.accent(), UiCanvas.mix(t.accent(), t.text(), .45F), null);
+        ui.progressRing(px + iw - 20, cy - 5, 20, .62);
+        cy += 24;
 
         ui.dropdown(p + "region", p + "region", px, cy, iw, 28, "eu", REGIONS);
-        cy += 38;
+        cy += 36;
         ui.textField(p + "name", p + "name", "Server name", px, cy, iw, "");
-        cy += 40;
+        cy += 38;
+        ui.searchField(p + "find", p + "find", "Search", px, cy, iw, 28, "");
+        cy += 36;
         ui.stepper(p + "slots", px, cy, Math.round(iw * .55F), 1, 64, 1, 16);
         ui.keybind(p + "key", px + Math.round(iw * .55F) + 8, cy, iw - Math.round(iw * .55F) - 8, 28, org.lwjgl.glfw.GLFW.GLFW_KEY_R);
         g.text(look.call(), px, y + h - 22, 7.5F, t.mutedText(), Font.PLAIN, MONO);

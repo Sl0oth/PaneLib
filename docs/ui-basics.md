@@ -499,6 +499,21 @@ String section = ui.tabs("settings-tabs", "settings-section", List.of(
 ), x, y + 58, 280, 32, "appearance");
 ```
 
+Each of them, and `toggle`, `slider`, `stepper`, `keybind` and `textField`, has an overload with a
+final `enabled` flag. A disabled control is dimmed and keeps its value, but takes no click and is
+skipped by Tab:
+
+```java
+ui.checkbox("pvp", "pvp", "Allow PvP", x, y, 220, false, isHost);
+```
+
+A search box is one call. It is an ordinary text field with a magnifying glass, plus a clear
+button (id `"find:clear"`) once it holds text:
+
+```java
+String query = ui.searchField("find", "find", "Search mods", x, y, 240, 28, "");
+```
+
 None of these is stuck with one look. Tabs also come as styled buttons
 (`ui.tabs(id, key, items, x, y, w, h, gap, fallback, style, selectedStyle)`), every control takes a
 document or scoped `controlShape`, and `paintedToggle`, `paintedCheckbox`, `paintedRadio` and
@@ -779,6 +794,25 @@ Dialogs then remeasure and redraw against the new font revision. A failed regist
 false and preserves the previous alias. Registration alone does not schedule global repaint work.
 Scrolling and focus reuse the measured lines; unchanged styles reuse the cache even when rebuilt.
 `screen.dialogLayoutCount()` exposes measurement count for diagnostics.
+
+## Modal panels
+
+For anything richer than a yes or no, `ui.modal` dims the page, centres a panel and paints your
+controls inside it. It shows while the boolean under its key is true, and only the controls painted
+inside it take the pointer, the keyboard and the wheel. Call it last, so it covers the page:
+
+```java
+// In the event handler: if (event.key().equals("open-filters")) { screen.setValue("filters", true); screen.invalidate(); }
+ui.modal("filters", "filters", 320, 200, true, panel -> {
+    var box = panel.content();                    // the panel's rectangle
+    panel.toggle("lan", "lan", box.x() + 20, box.y() + 20, true);
+    panel.button("done", "Done", "filters-done", box.right() - 100, box.bottom() - 44, 80, 28);
+});
+```
+
+With `dismissable` true, Escape or a click outside the panel sets the key back to false and sends
+its value event. With false, only your own control closes it. Use `UiDialog` for a plain
+confirmation; it already has its title, message and two buttons.
 
 ## Toasts
 

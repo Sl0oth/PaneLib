@@ -696,6 +696,7 @@ public final class UiContext {
         UiRect actualViewport = viewport.translate(offsetX, offsetY);
         UiRect visibleViewport = intersect(inputClip, actualViewport);
         scrollRegions.add(new UiScrollRegion(id, actualViewport, contentHeight, visibleViewport));
+        collectModalControl(id);
 
         UiContext scrolled = derive(canvas, new UiRect(viewport.x(), viewport.y(), viewport.width(), contentHeight),
             offsetX, offsetY - offset, visibleViewport, virtualLists);
@@ -748,6 +749,7 @@ public final class UiContext {
         interactions.offsets.put(id, (double) offset);
         UiRect actualViewport = viewport.translate(offsetX, offsetY);
         scrollRegions.add(new UiScrollRegion(id, actualViewport, contentHeight, intersect(inputClip, actualViewport)));
+        collectModalControl(id);
 
         if (itemCount == 0) return;
 
@@ -814,6 +816,7 @@ public final class UiContext {
     private void addHit(String id, String action, float x, float y, float width, float height,
                         float trackX, float trackWidth, java.awt.Shape shape) {
         requireConsumerInteractionId(id);
+        collectModalControl(id);
         UiRect bounds = new UiRect(x + offsetX, y + offsetY, width, height);
         UiRect keyboardBounds = focusClip == null ? bounds : intersect(bounds, focusClip);
         if (keyboardBounds.width() > 0 && keyboardBounds.height() > 0) {
@@ -834,6 +837,12 @@ public final class UiContext {
             throw new IllegalArgumentException("Control ID '" + id
                 + "' is reserved for PaneLib popup/toast interactions; choose an application-specific ID");
         }
+    }
+
+    /** Inside a {@link #modal}'s painter, records a control or scroll region that may take input while it shows. */
+    private void collectModalControl(String id) {
+        var modal = interactions.live.modal;
+        if (modal != null && modal.collecting && id != null) modal.controls.add(id);
     }
 
     /** A built-in control's surface: the control shape when one is set, else a rounded rectangle. */
@@ -972,6 +981,7 @@ public final class UiContext {
         UiRect visibleViewport = intersect(inputClip, actualViewport);
         var region = new UiScrollRegion(id, actualViewport, contentWidth, visibleViewport, true);
         scrollRegions.add(region);
+        collectModalControl(id);
         UiContext scrolled = derive(canvas, new UiRect(viewport.x(), viewport.y(), contentWidth, viewport.height()),
             offsetX - offset, offsetY, visibleViewport, null);
         canvas.withClip(viewport.x(), viewport.y(), viewport.width(), viewport.height(), () ->
@@ -1296,23 +1306,33 @@ public final class UiContext {
 
     /** A switch storing a boolean under {@code key}. It has no words of its own; give it a {@link #tooltip} or {@link #narration}. */
     public void toggle(String id, String key, float x, float y, boolean fallback) {
+        toggle(id, key, x, y, fallback, true);
+    }
+
+    /**
+     * {@link #toggle(String, String, float, float, boolean)} that can be turned off: a disabled
+     * switch is dimmed, keeps its stored value, takes no click and is skipped by Tab.
+     */
+    public void toggle(String id, String key, float x, float y, boolean fallback, boolean enabled) {
         // Seed the fallback just like text fields and dropdowns. Without this, a true fallback
         // looked enabled on first paint but the first click wrote true again instead of toggling.
         state.putIfAbsent(key, fallback);
-        boolean enabled = booleanValue(key, fallback);
-        float enabledMotion = animate("toggle:" + id, enabled, 150, UiEasing.PAPER,
+        boolean on = booleanValue(key, fallback);
+        float onMotion = animate("toggle:" + id, on, 150, UiEasing.PAPER,
             controlRepaintBounds(x, y, 31, 18, 4));
         UiShape shape = interactions.controlShape;
-        if (shape == null) {
-            canvas.roundRect(UiCanvas.mix(0xFF343941, accent, enabledMotion), x, y, 31, 18, 9);
-            canvas.circle(0xFFF0F3F7, x + 9 + 13 * enabledMotion, y + 9, 6.5F);
-        } else {
-            canvas.shape(UiCanvas.mix(0xFF343941, accent, enabledMotion), x, y, 31, 18, shape);
-            canvas.shape(0xFFF0F3F7, x + 2.5F + 13 * enabledMotion, y + 2.5F, 13, 13, shape);
-        }
-        if (focused(id)) controlFocusRing(x - 2, y - 2, 35, 22, 11);
-        describe(id, UiNarration.Role.TOGGLE, null, onOff(enabled));
-        internalHit(id, "toggle:" + key, x, y, 31, 18);
+        canvas.withOpacity(enabled ? 1 : .42F, () -> {
+            if (shape == null) {
+                canvas.roundRect(UiCanvas.mix(0xFF343941, accent, onMotion), x, y, 31, 18, 9);
+                canvas.circle(0xFFF0F3F7, x + 9 + 13 * onMotion, y + 9, 6.5F);
+            } else {
+                canvas.shape(UiCanvas.mix(0xFF343941, accent, onMotion), x, y, 31, 18, shape);
+                canvas.shape(0xFFF0F3F7, x + 2.5F + 13 * onMotion, y + 2.5F, 13, 13, shape);
+            }
+        });
+        if (enabled && focused(id)) controlFocusRing(x - 2, y - 2, 35, 22, 11);
+        describe(id, UiNarration.Role.TOGGLE, null, onOff(on));
+        if (enabled) internalHit(id, "toggle:" + key, x, y, 31, 18);
     }
 
     /** A normal button whose click toggles a boolean state value. */
@@ -1335,70 +1355,119 @@ public final class UiContext {
     /** Checkbox with a native label, state binding, focus ring, and finite check animation. */
     public boolean checkbox(String id, String key, String label, float x, float y, float width,
                             boolean fallback) {
+        return checkbox(id, key, label, x, y, width, fallback, true);
+    }
+
+    /**
+     * {@link #checkbox(String, String, String, float, float, float, boolean)} that can be turned
+     * off: a disabled checkbox is dimmed, keeps its stored value, takes no click and is skipped by Tab.
+     */
+    public boolean checkbox(String id, String key, String label, float x, float y, float width,
+                            boolean fallback, boolean enabled) {
         state.putIfAbsent(key, fallback);
         boolean checked = booleanValue(key, fallback);
         float amount = animate("checkbox:" + id, checked, 130, UiEasing.PAPER,
             controlRepaintBounds(x, y - 1, Math.max(16, width), 20, 3));
         float size = 16, cy = y + 9;
         int fill = UiCanvas.mix(theme.raisedSurface(), accent, amount);
-        controlFill(fill, x, y + 1, size, size, Math.min(4, theme.smallRadius()));
-        controlStroke(checked ? UiCanvas.lighten(accent, .15F) : theme.border(), .9F,
-            x, y + 1, size, size, Math.min(4, theme.smallRadius()));
-        if (amount > .05F) {
-            canvas.withOpacity(amount, () -> {
-                canvas.line(theme.accentText(), 1.7F, x + 4, cy, x + 7, cy + 3);
-                canvas.line(theme.accentText(), 1.7F, x + 7, cy + 3, x + 13, cy - 4);
-            });
-        }
-        canvas.text(label, x + 24, y + 3, 9, theme.text(), Font.PLAIN, theme.fontFamily());
-        if (focused(id)) controlFocusRing(x - 2, y - 1, width + 4, 20, 6);
+        canvas.withOpacity(enabled ? 1 : .42F, () -> {
+            controlFill(fill, x, y + 1, size, size, Math.min(4, theme.smallRadius()));
+            controlStroke(checked ? UiCanvas.lighten(accent, .15F) : theme.border(), .9F,
+                x, y + 1, size, size, Math.min(4, theme.smallRadius()));
+            if (amount > .05F) {
+                canvas.withOpacity(amount, () -> {
+                    canvas.line(theme.accentText(), 1.7F, x + 4, cy, x + 7, cy + 3);
+                    canvas.line(theme.accentText(), 1.7F, x + 7, cy + 3, x + 13, cy - 4);
+                });
+            }
+            canvas.text(label, x + 24, y + 3, 9, theme.text(), Font.PLAIN, theme.fontFamily());
+        });
+        if (enabled && focused(id)) controlFocusRing(x - 2, y - 1, width + 4, 20, 6);
         describe(id, UiNarration.Role.CHECKBOX, label, onOff(checked));
-        internalHit(id, "toggle:" + key, x, y - 1, Math.max(size, width), 20);
+        if (enabled) internalHit(id, "toggle:" + key, x, y - 1, Math.max(size, width), 20);
         return checked;
     }
 
-    /** One option in a native radio group. Options sharing {@code key} are mutually exclusive. */
+    /**
+     * One option in a native radio group. Options sharing {@code key} are mutually exclusive. The
+     * circle takes the control shape when one is set, so a square look has square radio buttons.
+     */
     public boolean radio(String id, String key, String value, String label,
                          float x, float y, float width, boolean selectedByDefault) {
+        return radio(id, key, value, label, x, y, width, selectedByDefault, true);
+    }
+
+    /**
+     * {@link #radio(String, String, String, String, float, float, float, boolean)} that can be
+     * turned off: a disabled option is dimmed, takes no click and is skipped by Tab.
+     */
+    public boolean radio(String id, String key, String value, String label,
+                         float x, float y, float width, boolean selectedByDefault, boolean enabled) {
         if (selectedByDefault) state.putIfAbsent(key, value);
         boolean selected = selected(key, value);
         float amount = animate("radio:" + id, selected, 130, UiEasing.PAPER,
             controlRepaintBounds(x, y - 1, Math.max(16, width), 20, 3));
         float cx = x + 8, cy = y + 9;
-        canvas.circle(theme.raisedSurface(), cx, cy, 8);
-        canvas.strokeCircle(selected ? accent : theme.border(), 1.1F, cx, cy, 7.4F);
-        if (amount > .02F) canvas.circle(accent, cx, cy, 4.5F * amount);
-        canvas.text(label, x + 22, y + 3, 9, theme.text(), Font.PLAIN, theme.fontFamily());
-        if (focused(id)) drawFocusRing(accent, x - 2, y - 1, width + 4, 20, 10);
+        UiShape shape = interactions.controlShape;
+        canvas.withOpacity(enabled ? 1 : .42F, () -> {
+            if (shape == null) {
+                canvas.circle(theme.raisedSurface(), cx, cy, 8);
+                canvas.strokeCircle(selected ? accent : theme.border(), 1.1F, cx, cy, 7.4F);
+                if (amount > .02F) canvas.circle(accent, cx, cy, 4.5F * amount);
+            } else {
+                canvas.shape(theme.raisedSurface(), x, y + 1, 16, 16, shape);
+                canvas.strokeShape(selected ? accent : theme.border(), 1.1F, x + .5F, y + 1.5F, 15, 15, shape);
+                float dot = 9 * amount;
+                if (amount > .02F) canvas.shape(accent, cx - dot / 2, cy - dot / 2, dot, dot, shape);
+            }
+            canvas.text(label, x + 22, y + 3, 9, theme.text(), Font.PLAIN, theme.fontFamily());
+        });
+        if (enabled && focused(id)) {
+            if (shape == null) drawFocusRing(accent, x - 2, y - 1, width + 4, 20, 10);
+            else controlFocusRing(x - 2, y - 1, width + 4, 20, 10);
+        }
         describe(id, UiNarration.Role.RADIO, label, onOff(selected));
-        selectable(id, key, value, x, y - 1, Math.max(16, width), 20);
+        if (enabled) selectable(id, key, value, x, y - 1, Math.max(16, width), 20);
         return selected;
     }
 
     /** Equal-width segmented tabs backed by a normal string state value. */
     public String tabs(String id, String key, List<UiSelectOption> items, float x, float y,
                        float width, float height, String fallback) {
+        return tabs(id, key, items, x, y, width, height, fallback, true);
+    }
+
+    /**
+     * {@link #tabs(String, String, List, float, float, float, float, String)} that can be turned
+     * off: disabled tabs are dimmed, keep the chosen value, take no click and are skipped by Tab.
+     */
+    public String tabs(String id, String key, List<UiSelectOption> items, float x, float y,
+                       float width, float height, String fallback, boolean enabled) {
         if (items == null || items.isEmpty()) return fallback == null ? "" : fallback;
         String selected = stringValue(key, fallback == null ? items.getFirst().value() : fallback);
         state.putIfAbsent(key, selected);
         float itemWidth = width / items.size();
-        controlFill(theme.surface(), x, y, width, height, Math.min(theme.smallRadius(), height / 2));
-        controlStroke(theme.border(), .8F, x, y, width, height, Math.min(theme.smallRadius(), height / 2));
+        canvas.withOpacity(enabled ? 1 : .42F, () -> {
+            controlFill(theme.surface(), x, y, width, height, Math.min(theme.smallRadius(), height / 2));
+            controlStroke(theme.border(), .8F, x, y, width, height, Math.min(theme.smallRadius(), height / 2));
+        });
         for (int i = 0; i < items.size(); i++) {
             UiSelectOption item = items.get(i);
             float itemX = x + i * itemWidth;
             String itemId = id + "-" + i;
             float amount = animate("tabs:" + itemId, item.value().equals(selected), 150, UiEasing.PAPER,
                 controlRepaintBounds(itemX, y, itemWidth, height, 2));
-            if (amount > .01F) controlFill(UiCanvas.fade(accent, .16F + .14F * amount),
-                itemX + 3, y + 3, itemWidth - 6, height - 6,
-                Math.max(0, Math.min(theme.smallRadius() - 2, (height - 6) / 2)));
-            int text = UiCanvas.mix(theme.mutedText(), item.value().equals(selected) ? accent : theme.text(), amount);
-            canvas.centeredText(item.label(), itemX + itemWidth / 2, y + height / 2, 8, text,
-                item.value().equals(selected) ? Font.BOLD : Font.PLAIN, theme.fontFamily());
+            canvas.withOpacity(enabled ? 1 : .42F, () -> {
+                if (amount > .01F) controlFill(UiCanvas.fade(accent, .16F + .14F * amount),
+                    itemX + 3, y + 3, itemWidth - 6, height - 6,
+                    Math.max(0, Math.min(theme.smallRadius() - 2, (height - 6) / 2)));
+                int text = UiCanvas.mix(theme.mutedText(), item.value().equals(selected) ? accent : theme.text(), amount);
+                canvas.centeredText(item.label(), itemX + itemWidth / 2, y + height / 2, 8, text,
+                    item.value().equals(selected) ? Font.BOLD : Font.PLAIN, theme.fontFamily());
+            });
             interactions.live.narrations.put(itemId, new UiNarration(UiNarration.Role.TAB, item.label(),
                 onOff(item.value().equals(selected)), i + 1, items.size()));
-            selectable(itemId, key, item.value(), itemX, y, itemWidth, height);
+            if (enabled) selectable(itemId, key, item.value(), itemX, y, itemWidth, height);
         }
         return selected;
     }
@@ -1413,6 +1482,15 @@ public final class UiContext {
      */
     public String tabs(String id, String key, List<UiSelectOption> items, float x, float y, float width, float height,
                        float gap, String fallback, UiButtonStyle style, UiButtonStyle selectedStyle) {
+        return tabs(id, key, items, x, y, width, height, gap, fallback, style, selectedStyle, true);
+    }
+
+    /**
+     * {@link #tabs(String, String, List, float, float, float, float, float, String, UiButtonStyle, UiButtonStyle)}
+     * that can be turned off: disabled tabs are dimmed, keep the chosen value, take no click and are skipped by Tab.
+     */
+    public String tabs(String id, String key, List<UiSelectOption> items, float x, float y, float width, float height,
+                       float gap, String fallback, UiButtonStyle style, UiButtonStyle selectedStyle, boolean enabled) {
         if (items == null || items.isEmpty()) return fallback == null ? "" : fallback;
         String selected = stringValue(key, fallback == null ? items.getFirst().value() : fallback);
         state.putIfAbsent(key, selected);
@@ -1427,9 +1505,9 @@ public final class UiContext {
             float itemX = x + i * (itemWidth + safeGap);
             String itemId = id + "-" + i;
             boolean on = item.value().equals(selected);
-            java.awt.Shape outline = paintStyledButton(itemId, item.label(), itemX, y, itemWidth, height, on ? chosen : resting, true, false);
+            java.awt.Shape outline = paintStyledButton(itemId, item.label(), itemX, y, itemWidth, height, on ? chosen : resting, enabled, false);
             interactions.live.narrations.put(itemId, new UiNarration(UiNarration.Role.TAB, item.label(), onOff(on), i + 1, items.size()));
-            styledHit(itemId, internalAction("select:" + UiValueKey.encode(key) + "=" + item.value()), itemX, y, itemWidth, height, outline);
+            if (enabled) styledHit(itemId, internalAction("select:" + UiValueKey.encode(key) + "=" + item.value()), itemX, y, itemWidth, height, outline);
         }
         return selected;
     }
@@ -1531,6 +1609,39 @@ public final class UiContext {
         return width;
     }
 
+    /**
+     * A status label painted by {@code style}: its background or gradient, border, shape, shadow,
+     * underline, text colour, size and font. Unset parts are the accent, no border, rounded ends
+     * (or the control shape) and 7-unit bold text. It takes no input. Returns its width, measured
+     * from the label, for the next item.
+     */
+    public float badge(String label, float x, float y, float height, UiButtonStyle style) {
+        UiButtonStyle paint = style == null ? DEFAULT_BUTTON_STYLE : style;
+        String text = label == null ? "" : label;
+        float size = paint.textSize() == null ? 7 : paint.textSize();
+        int fontStyle = paint.fontStyle() == null ? Font.BOLD : paint.fontStyle();
+        String family = paint.fontFamily() == null ? theme.fontFamily() : paint.fontFamily();
+        float width = Math.round(canvas.textWidth(text, size, fontStyle, family) + Math.max(16, size * 2));
+        UiShape shape = paint.shape() != null ? paint.shape()
+            : paint.radius() != null ? UiShape.rounded(paint.radius())
+            : interactions.controlShape != null ? interactions.controlShape : UiShape.pill();
+        int fill = paint.background() == null ? accent : paint.background();
+        if (paint.shadow() != null && paint.shadowSpread() != null && paint.shadowSpread() > 0)
+            canvas.shadow(paint.shadow(), paint.shadowSpread(), paint.shadowOffsetX() == null ? 0 : paint.shadowOffsetX(),
+                paint.shadowOffsetY() == null ? 0 : paint.shadowOffsetY(), x, y, width, height, shape);
+        if (paint.gradientTo() == null) canvas.shape(fill, x, y, width, height, shape);
+        else canvas.gradientShape(fill, paint.gradientTo(), paint.gradientDegrees(), x, y, width, height, shape);
+        float border = paint.borderWidth() != null ? paint.borderWidth() : paint.border() != null ? .8F : 0;
+        if (border > 0) canvas.strokeShape(paint.border() == null ? theme.border() : paint.border(), border, x, y, width, height, shape);
+        if (paint.underline() != null && paint.underlineWidth() != null && paint.underlineWidth() > 0) {
+            float bar = Math.min(height, paint.underlineWidth());
+            canvas.withClip(shape, x, y, width, height, () -> canvas.fill(paint.underline(), x, y + height - bar, width, bar));
+        }
+        canvas.centeredText(text, x + width / 2, y + height / 2, size, paint.text() == null ? theme.accentText() : paint.text(),
+            fontStyle, family);
+        return width;
+    }
+
     /** Compact removable tag. Returns its measured width for adjacent flow layout. */
     public float tag(String id, String label, String removeAction, float x, float y, float height,
                      int background, int textColor) {
@@ -1554,6 +1665,66 @@ public final class UiContext {
         if (amount > 0) controlFill(accent, x, y, Math.max(height, width * amount), height, height / 2);
     }
 
+    /**
+     * A progress bar in its own colours and shape: {@code track} behind, {@code fill} for the done
+     * part, both taking {@code shape} (a cut bar, a slanted health bar). A null shape is the control
+     * shape when one is set, else rounded ends. {@code value} runs from 0 to 1.
+     */
+    public void progress(float x, float y, float width, float height, double value, int track, int fill, UiShape shape) {
+        progress(x, y, width, height, value, track, fill, fill, shape);
+    }
+
+    /**
+     * {@link #progress(float, float, float, float, double, int, int, UiShape)} whose done part is a
+     * left-to-right ramp from {@code fill} to {@code fillTo}, such as red to orange for a heat bar.
+     */
+    public void progress(float x, float y, float width, float height, double value, int track, int fill, int fillTo,
+                         UiShape shape) {
+        float amount = Double.isFinite(value) ? (float) Math.max(0, Math.min(1, value)) : 0;
+        UiShape outline = shape != null ? shape : interactions.controlShape != null ? interactions.controlShape : UiShape.pill();
+        canvas.shape(track, x, y, width, height, outline);
+        if (amount <= 0) return;
+        // The done part keeps the shape's ends, so it never shrinks below the bar's height.
+        float done = Math.max(Math.min(height, width), width * amount);
+        if (fill == fillTo) canvas.shape(fill, x, y, done, height, outline);
+        else canvas.gradientShape(fill, fillTo, 0, x, y, done, height, outline);
+    }
+
+    /**
+     * A round progress ring {@code size} across: the theme's raised surface as the track and the
+     * accent sweeping clockwise from the top as {@code value} goes from 0 to 1.
+     */
+    public void progressRing(float x, float y, float size, double value) {
+        progressRing(x, y, size, value, Math.max(2, size / 9), theme.raisedSurface(), accent);
+    }
+
+    /** {@link #progressRing(float, float, float, double)} with its own line {@code thickness} and colours. */
+    public void progressRing(float x, float y, float size, double value, float thickness, int track, int fill) {
+        float amount = Double.isFinite(value) ? (float) Math.max(0, Math.min(1, value)) : 0;
+        float stroke = Math.max(.5F, Math.min(thickness, size / 2)), radius = (size - stroke) / 2;
+        float cx = x + size / 2, cy = y + size / 2;
+        canvas.strokeArc(track, stroke, cx, cy, radius, -90, 360, false);
+        if (amount > 0) canvas.strokeArc(fill, stroke, cx, cy, radius, -90, 360 * amount, amount < 1);
+    }
+
+    /**
+     * A spinning arc {@code size} across in the accent colour, for work of unknown length. While it
+     * is painted it repaints only its own square, once per displayed frame; stop painting it and the
+     * screen is idle again. With motion turned off it stands still.
+     */
+    public void spinner(float x, float y, float size) {
+        spinner(x, y, size, Math.max(2, size / 9), accent);
+    }
+
+    /** {@link #spinner(float, float, float)} with its own line {@code thickness} and colour. */
+    public void spinner(float x, float y, float size, float thickness, int color) {
+        float stroke = Math.max(.5F, Math.min(thickness, size / 2)), radius = (size - stroke) / 2;
+        float turn = loop(900, controlRepaintBounds(x, y, size, size, 2));
+        float cx = x + size / 2, cy = y + size / 2;
+        canvas.strokeArc(UiCanvas.fade(color, .2F), stroke, cx, cy, radius, -90, 360, false);
+        canvas.strokeArc(color, stroke, cx, cy, radius, -90 + 360 * turn, 100, true);
+    }
+
     /** A slider from {@code minimum} to {@code maximum} whose id is its state key; returns its value. */
     public double slider(String key, float x, float y, float width, double minimum, double maximum, double fallback) {
         return slider(key, key, x, y, width, minimum, maximum, fallback);
@@ -1567,6 +1738,15 @@ public final class UiContext {
     /** Slider storing a value in an arbitrary numeric range. */
     public double slider(String id, String key, float x, float y, float width,
                          double minimum, double maximum, double fallback) {
+        return slider(id, key, x, y, width, minimum, maximum, fallback, true);
+    }
+
+    /**
+     * {@link #slider(String, String, float, float, float, double, double, double)} that can be
+     * turned off: a disabled slider is dimmed, keeps its value, takes no drag and is skipped by Tab.
+     */
+    public double slider(String id, String key, float x, float y, float width,
+                         double minimum, double maximum, double fallback, boolean enabled) {
         if (!Double.isFinite(minimum) || !Double.isFinite(maximum) || !Double.isFinite(maximum - minimum) || maximum <= minimum) {
             throw new IllegalArgumentException("maximum must be greater than minimum");
         }
@@ -1575,7 +1755,7 @@ public final class UiContext {
         state.putIfAbsent(key, stored);
         float normalized = (float) ((stored - minimum) / (maximum - minimum));
         describe(id, UiNarration.Role.SLIDER, null, Math.round(normalized * 100) + "%");
-        paintSlider(id, key, x, y, width, normalized, minimum, maximum);
+        paintSlider(id, key, x, y, width, normalized, minimum, maximum, enabled);
         return stored;
     }
 
@@ -1602,18 +1782,21 @@ public final class UiContext {
     }
 
     private void paintSlider(String id, String key, float x, float y, float width, float value,
-                             double minimum, double maximum) {
-        controlFill(theme.raisedSurface(), x, y + 6, width, 4, 2);
-        controlFill(accent, x, y + 6, width * value, 4, 2);
+                             double minimum, double maximum, boolean enabled) {
         UiShape knob = interactions.controlShape;
         float kx = x + width * value;
-        if (knob == null) {
-            canvas.circle(theme.text(), kx, y + 8, 6.5F);
-            canvas.circle(accent, kx, y + 8, 4.5F);
-        } else {
-            canvas.shape(theme.text(), kx - 6.5F, y + 1.5F, 13, 13, knob);
-            canvas.shape(accent, kx - 4.5F, y + 3.5F, 9, 9, knob);
-        }
+        canvas.withOpacity(enabled ? 1 : .42F, () -> {
+            controlFill(theme.raisedSurface(), x, y + 6, width, 4, 2);
+            controlFill(accent, x, y + 6, width * value, 4, 2);
+            if (knob == null) {
+                canvas.circle(theme.text(), kx, y + 8, 6.5F);
+                canvas.circle(accent, kx, y + 8, 4.5F);
+            } else {
+                canvas.shape(theme.text(), kx - 6.5F, y + 1.5F, 13, 13, knob);
+                canvas.shape(accent, kx - 4.5F, y + 3.5F, 9, 9, knob);
+            }
+        });
+        if (!enabled) return;
         if (focused(id)) controlFocusRing(x - 3, y - 3, width + 6, 22, 11);
         // The grab area is padded, but the value must still map to the visible track.
         hitTracked(id, internalAction("slider:" + key + ":" + minimum + ":" + maximum),
@@ -1626,18 +1809,29 @@ public final class UiContext {
      * Returns the stored value.
      */
     public double stepper(String key, float x, float y, float width, double minimum, double maximum, double step, double fallback) {
+        return stepper(key, x, y, width, minimum, maximum, step, fallback, true);
+    }
+
+    /**
+     * {@link #stepper(String, float, float, float, double, double, double, double)} that can be
+     * turned off: a disabled stepper is dimmed, keeps its value, and its buttons take no click and are skipped by Tab.
+     */
+    public double stepper(String key, float x, float y, float width, double minimum, double maximum, double step, double fallback,
+                          boolean enabled) {
         if (!Double.isFinite(minimum) || !Double.isFinite(maximum) || maximum <= minimum || !Double.isFinite(step) || step <= 0)
             throw new IllegalArgumentException("A stepper needs maximum above minimum and a step above zero");
         double current = numberValue(key, fallback);
         double stored = Double.isFinite(current) ? Math.max(minimum, Math.min(maximum, current)) : minimum;
         state.putIfAbsent(key, stored);
         float height = 28, side = 28;
-        controlFill(theme.raisedSurface(), x, y, width, height, theme.smallRadius());
-        controlStroke(theme.border(), .8F, x, y, width, height, theme.smallRadius());
         String text = formatNumber(stored, step);
-        canvas.centeredText(text, x + width / 2, y + height / 2, 10, theme.text(), Font.PLAIN, theme.fontFamily());
-        stepButton(key + ":down", "\u2212", x, y, side, height, stored > minimum, key, -step, minimum, maximum);
-        stepButton(key + ":up", "+", x + width - side, y, side, height, stored < maximum, key, step, minimum, maximum);
+        canvas.withOpacity(enabled ? 1 : .42F, () -> {
+            controlFill(theme.raisedSurface(), x, y, width, height, theme.smallRadius());
+            controlStroke(theme.border(), .8F, x, y, width, height, theme.smallRadius());
+            canvas.centeredText(text, x + width / 2, y + height / 2, 10, theme.text(), Font.PLAIN, theme.fontFamily());
+            stepButton(key + ":down", "\u2212", x, y, side, height, enabled && stored > minimum, key, -step, minimum, maximum);
+            stepButton(key + ":up", "+", x + width - side, y, side, height, enabled && stored < maximum, key, step, minimum, maximum);
+        });
         describe(key + ":up", UiNarration.Role.BUTTON, "Increase", text);
         describe(key + ":down", UiNarration.Role.BUTTON, "Decrease", text);
         return stored;
@@ -1674,20 +1868,31 @@ public final class UiContext {
      * listens. A button is stored as {@link UiKeyNames#mouse}; {@link UiKeyNames#isDown} reads either.
      */
     public int keybind(String key, float x, float y, float width, float height, int fallbackKey, boolean mouseButtons) {
+        return keybind(key, x, y, width, height, fallbackKey, mouseButtons, true);
+    }
+
+    /**
+     * {@link #keybind(String, float, float, float, float, int, boolean)} that can be turned off: a
+     * disabled binding is dimmed, keeps its key, takes no click and is skipped by Tab.
+     */
+    public int keybind(String key, float x, float y, float width, float height, int fallbackKey, boolean mouseButtons,
+                       boolean enabled) {
         state.putIfAbsent(key, fallbackKey);
         int code = (int) numberValue(key, fallbackKey);
-        boolean listening = key.equals(interactions.live.capturingKey);
-        float hover = animate("button:" + key + ":hover", hovered(key), 120, UiEasing.PAPER, controlRepaintBounds(x, y, width, height, 4));
+        boolean listening = enabled && key.equals(interactions.live.capturingKey);
+        float hover = animate("button:" + key + ":hover", enabled && hovered(key), 120, UiEasing.PAPER, controlRepaintBounds(x, y, width, height, 4));
         int fill = UiCanvas.mix(theme.raisedSurface(), 0xFFFFFFFF, .08F * hover);
-        controlFill(listening ? UiCanvas.mix(theme.raisedSurface(), accent, .25F) : fill, x, y, width, height, theme.smallRadius());
-        controlStroke(listening ? accent : theme.border(), listening ? 1.2F : .8F, x, y, width, height, theme.smallRadius());
-        String label = listening ? mouseButtons ? "Press a key or button\u2026" : "Press a key\u2026" : UiKeyNames.name(code);
-        label = canvas.ellipsize(label, width - 12, 9, Font.BOLD, theme.fontFamily());
-        canvas.centeredText(label, x + width / 2, y + height / 2, 9,
-            code == UiKeyNames.UNBOUND && !listening ? theme.mutedText() : theme.text(), Font.BOLD, theme.fontFamily());
-        if (focused(key)) controlFocusRing(x - 2, y - 2, width + 4, height + 4, theme.smallRadius() + 2);
+        String label = canvas.ellipsize(listening ? mouseButtons ? "Press a key or button\u2026" : "Press a key\u2026" : UiKeyNames.name(code),
+            width - 12, 9, Font.BOLD, theme.fontFamily());
+        canvas.withOpacity(enabled ? 1 : .42F, () -> {
+            controlFill(listening ? UiCanvas.mix(theme.raisedSurface(), accent, .25F) : fill, x, y, width, height, theme.smallRadius());
+            controlStroke(listening ? accent : theme.border(), listening ? 1.2F : .8F, x, y, width, height, theme.smallRadius());
+            canvas.centeredText(label, x + width / 2, y + height / 2, 9,
+                code == UiKeyNames.UNBOUND && !listening ? theme.mutedText() : theme.text(), Font.BOLD, theme.fontFamily());
+        });
+        if (enabled && focused(key)) controlFocusRing(x - 2, y - 2, width + 4, height + 4, theme.smallRadius() + 2);
         describe(key, UiNarration.Role.BUTTON, "Key binding", listening ? "press a key" : UiKeyNames.name(code));
-        internalHit(key, (mouseButtons ? "mousebind:" : "keybind:") + key, x, y, width, height);
+        if (enabled) internalHit(key, (mouseButtons ? "mousebind:" : "keybind:") + key, x, y, width, height);
         return code;
     }
 
@@ -2042,6 +2247,16 @@ public final class UiContext {
         return paintTextField(id, key, placeholder, x, y, width, height, fallback, maxLength, false, style);
     }
 
+    /**
+     * {@link #textField(String, String, String, float, float, float, float, String, int, UiInputStyle)}
+     * that can be turned off: a disabled field is dimmed, shows its text, cannot be focused or
+     * edited, and is skipped by Tab.
+     */
+    public String textField(String id, String key, String placeholder, float x, float y, float width, float height,
+                            String fallback, int maxLength, UiInputStyle style, boolean enabled) {
+        return paintTextField(id, key, placeholder, x, y, width, height, fallback, maxLength, false, style, enabled, 0, 0);
+    }
+
     /** A password field with an explicit height, limit and style; its characters are painted masked and never narrated. */
     public String passwordField(String id, String key, String placeholder, float x, float y, float width, float height,
                                 String fallback, int maxLength, UiInputStyle style) {
@@ -2108,6 +2323,13 @@ public final class UiContext {
 
     private String paintTextField(String id, String key, String placeholder, float x, float y, float width,
                                   float height, String fallback, int maxLength, boolean masked, UiInputStyle style) {
+        return paintTextField(id, key, placeholder, x, y, width, height, fallback, maxLength, masked, style, true, 0, 0);
+    }
+
+    /** A single-line field; {@code leftInset} and {@code rightInset} keep room inside its padding for an icon or a button. */
+    private String paintTextField(String id, String key, String placeholder, float x, float y, float width,
+                                  float height, String fallback, int maxLength, boolean masked, UiInputStyle style,
+                                  boolean enabled, float leftInset, float rightInset) {
         java.util.Objects.requireNonNull(style);
         UiInputAppearance paint = style.appearance();
         String family = style.fontFamily() == null ? theme.fontFamily() : style.fontFamily();
@@ -2118,34 +2340,36 @@ public final class UiContext {
         String value = stringValue(key, initial);
         String displayValue = masked ? "•".repeat(value.length()) : value;
         state.putIfAbsent(key, value);
-        boolean focused = focused(id);
+        boolean focused = enabled && focused(id);
         UiTextBoundary.Index boundaries = UiTextBoundary.index(value);
         int cursor = focused && textInput != null ? boundaries.floor(textInput.cursor()) : value.length();
         int selectionStart = focused && textInput != null ? boundaries.floor(textInput.selectionStart()) : cursor;
         int selectionEnd = focused && textInput != null ? boundaries.floor(textInput.selectionEnd()) : cursor;
-        paintInputSurface(paint, focused, x, y, width, height);
-
         float textHeight = canvas.textHeight(size, fontStyle, family);
-        float textX = x + paddingX, textY = y + (height - textHeight) / 2;
-        float innerWidth = Math.max(0, width - paddingX * 2);
+        float textX = x + paddingX + leftInset, textY = y + (height - textHeight) / 2;
+        float innerWidth = Math.max(0, width - paddingX * 2 - leftInset - rightInset);
         UiShapedText shaped=canvas.shapeText(displayValue,size,fontStyle,family,focused?interactions.textLayouts:interactions.restingLayouts);
         float cursorX = shaped.x(cursor);
         float textOffset = Math.max(0, cursorX - innerWidth + 3);
-        canvas.withClip(textX, y + paddingY, innerWidth, Math.max(0, height - paddingY * 2), () -> {
-            if (!value.isEmpty()) {
-                if (selectionEnd > selectionStart) {
-                    canvas.shapedSelection(shaped,selectionStart,selectionEnd,textX-textOffset,textY,textHeight,UiInputAppearance.color(paint.selection(), UiCanvas.fade(accent,.45F)));
+        canvas.withOpacity(enabled ? 1 : .42F, () -> {
+            paintInputSurface(paint, focused, x, y, width, height);
+            canvas.withClip(textX, y + paddingY, innerWidth, Math.max(0, height - paddingY * 2), () -> {
+                if (!value.isEmpty()) {
+                    if (selectionEnd > selectionStart) {
+                        canvas.shapedSelection(shaped,selectionStart,selectionEnd,textX-textOffset,textY,textHeight,UiInputAppearance.color(paint.selection(), UiCanvas.fade(accent,.45F)));
+                    }
+                    canvas.shapedText(shaped,textX-textOffset,textY,UiInputAppearance.color(paint.text(), theme.text()));
+                } else if (!focused && placeholder != null && !placeholder.isEmpty()) {
+                    canvas.shapedText(canvas.shapeText(placeholder,size,fontStyle,family),textX,textY,UiInputAppearance.color(paint.placeholder(), theme.mutedText()));
                 }
-                canvas.shapedText(shaped,textX-textOffset,textY,UiInputAppearance.color(paint.text(), theme.text()));
-            } else if (!focused && placeholder != null && !placeholder.isEmpty()) {
-                canvas.shapedText(canvas.shapeText(placeholder,size,fontStyle,family),textX,textY,UiInputAppearance.color(paint.placeholder(), theme.mutedText()));
-            }
-            if (focused) {
-                float caretX = textX + cursorX - textOffset;
-                canvas.line(UiInputAppearance.color(paint.caret(), accent), 1, caretX, textY, caretX, textY + textHeight);
-            }
+                if (focused) {
+                    float caretX = textX + cursorX - textOffset;
+                    canvas.line(UiInputAppearance.color(paint.caret(), accent), 1, caretX, textY, caretX, textY + textHeight);
+                }
+            });
         });
         describe(id, masked ? UiNarration.Role.PASSWORD : UiNarration.Role.TEXT_FIELD, placeholder, masked ? null : value);
+        if (!enabled) return value;
         interactions.live.typography.put(id, new UiInputTypography(size, fontStyle, family, UiInputAppearance.color(paint.text(), theme.text()), accent, theme.raisedSurface()));
         internalHit(id, "input:" + key, x, y, width, height);
         float[] carets = new float[value.length() + 1];
@@ -2568,6 +2792,79 @@ public final class UiContext {
                 return;
             }
         }
+    }
+
+    /**
+     * A modal panel, shown while the boolean under {@code key} is true: it dims the whole page,
+     * centres a {@code width} by {@code height} panel in the theme's surface colour (and the control
+     * shape, when one is set) and runs {@code painter} inside it, whose {@link #content()} is the
+     * panel. While it shows, only the controls painted by {@code painter} take the pointer, the
+     * keyboard and the wheel; everything beneath is out of reach, Tab included. With
+     * {@code dismissable}, Escape or a click outside the panel sets {@code key} to false and sends
+     * its value event; without it, only your own control can close it. Call it last in the page, so
+     * it paints over everything else. Open it with {@code screen.setValue(key, true)}, close it with
+     * {@code false}. Returns whether it is showing. Rows of a {@link #virtualList} inside it take no input.
+     */
+    public boolean modal(String id, String key, float width, float height, boolean dismissable, Consumer<UiContext> painter) {
+        java.util.Objects.requireNonNull(painter, "painter");
+        if (id == null || id.isBlank() || key == null || key.isBlank()) throw new IllegalArgumentException("A modal needs an id and a key");
+        if (!booleanValue(key, false)) return false;
+        float left = -offsetX, top = -offsetY, pageWidth = this.width, pageHeight = this.height;
+        float panelWidth = Math.max(0, Math.min(width, pageWidth - 16)), panelHeight = Math.max(0, Math.min(height, pageHeight - 16));
+        float px = Math.round(left + (pageWidth - panelWidth) / 2), py = Math.round(top + (pageHeight - panelHeight) / 2);
+        canvas.fill(0x99000000, left, top, pageWidth, pageHeight);
+        float radius = theme.largeRadius();
+        UiShape shape = interactions.controlShape;
+        if (shape == null) canvas.shadow(0x70000000, 18, 0, 6, px, py, panelWidth, panelHeight, radius);
+        else canvas.shadow(0x70000000, 18, 0, 6, px, py, panelWidth, panelHeight, shape);
+        controlFill(theme.surface(), px, py, panelWidth, panelHeight, radius);
+        controlStroke(theme.border(), .8F, px, py, panelWidth, panelHeight, radius);
+        var modal = new UiInteractionState.Modal(id, key, dismissable);
+        interactions.live.modal = modal;
+        try {
+            // The scrim and the panel background sit above the page and below the panel's controls.
+            addHit(modal.scrimId(), internalAction(dismissable ? "toggle:" + key : "modal"), left, top, pageWidth, pageHeight, left, pageWidth);
+            addHit(modal.panelId(), internalAction("modal"), px, py, panelWidth, panelHeight, px, panelWidth);
+            painter.accept(withContent(new UiRect(px, py, panelWidth, panelHeight)));
+        } finally { modal.collecting = false; }
+        return true;
+    }
+
+    /** {@link #searchField(String, String, String, float, float, float, float, String, UiInputStyle)} in the default input style. */
+    public String searchField(String id, String key, String placeholder, float x, float y, float width, float height, String fallback) {
+        return searchField(id, key, placeholder, x, y, width, height, fallback, inputStyle());
+    }
+
+    /**
+     * A text field with a magnifying glass before its text and, once it has any, a clear button
+     * after it. The field is an ordinary {@link #textField}: typing, selection, the clipboard,
+     * undo, input methods and narration work the same. The clear button's id is
+     * {@code id + ":clear"}; it empties the field as one undoable edit and keeps the field focused.
+     * Returns the text.
+     */
+    public String searchField(String id, String key, String placeholder, float x, float y, float width, float height,
+                              String fallback, UiInputStyle style) {
+        java.util.Objects.requireNonNull(style, "style");
+        boolean filled = !stringValue(key, fallback == null ? "" : fallback).isEmpty();
+        float padding = Math.min(style.paddingX(), Math.max(0, width / 2));
+        float icon = Math.round(Math.max(8, Math.min(height * .5F, style.fontSize() * 1.25F)));
+        float button = Math.round(Math.max(12, Math.min(height - 8, 20))), inset = (height - button) / 2;
+        float bx = x + width - inset - button, by = y + inset;
+        String value = paintTextField(id, key, placeholder, x, y, width, height, fallback, 256, false, style, true,
+            icon + 6, filled ? Math.max(0, x + width - padding - bx + 4) : 0);
+        int muted = UiInputAppearance.color(style.appearance().placeholder(), theme.mutedText());
+        UiIcon.SEARCH.draw(canvas, muted, x + padding, y + (height - icon) / 2, icon, Math.max(1.1F, icon / 9));
+        if (value.isEmpty()) return value;
+        String clearId = id + ":clear";
+        float hover = animate("button:" + clearId + ":hover", hovered(clearId), 120, UiEasing.PAPER, controlRepaintBounds(bx, by, button, button, 3));
+        if (hover > 0) canvas.circle(UiCanvas.alpha(theme.text(), Math.round(28 * hover)), bx + button / 2, by + button / 2, button / 2);
+        float mark = Math.round(button * .5F);
+        UiIcon.CLOSE.draw(canvas, UiCanvas.mix(muted, UiInputAppearance.color(style.appearance().text(), theme.text()), hover),
+            bx + (button - mark) / 2, by + (button - mark) / 2, mark, 1.4F);
+        if (focused(clearId)) controlFocusRing(bx - 2, by - 2, button + 4, button + 4, button / 2 + 2);
+        describe(clearId, UiNarration.Role.BUTTON, "Clear", null);
+        internalHit(clearId, "clear:" + id, bx, by, button, button);
+        return value;
     }
 
     /** The tooltip that repeats a button's label, unless the document turned those off. */

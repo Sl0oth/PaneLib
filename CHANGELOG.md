@@ -27,6 +27,27 @@ or, copying the game-menu showcases, slanted ones. Now:
   `UiChoiceState` (chosen, an animated amount, hover, press, focus, bounds) while Pane keeps the
   click, keyboard, focus ring, narration and stored value, as `paintedButton` and `paintedSlider` do.
 
+### Turned off, progress, modals and search, in one call each
+
+- `toggle`, `checkbox`, `radio`, `tabs` (plain and styled), `slider`, `stepper`, `keybind` and
+  `textField` take `enabled`. A disabled control is dimmed, keeps its value, takes no click and is
+  skipped by Tab, as a disabled button already was.
+- The plain radio button takes the control shape, as the checkbox does: square in a square look,
+  cut in a chamfered one. With no control shape it stays round.
+- `ui.progress(x, y, w, h, value, track, fill, shape)` draws a bar in its own colours and shape, and
+  with a second fill colour the done part is a ramp. `ui.progressRing(x, y, size, value)` is a round
+  one. `ui.spinner(x, y, size)` spins for work of unknown length, repainting only its own square
+  while it shows; stop painting it and the screen is idle again.
+- `ui.badge(label, x, y, height, style)` paints a badge from a `UiButtonStyle`: border, shape,
+  gradient, text size and font. It returns its width like the plain badge.
+- `ui.modal(id, key, w, h, dismissable, painter)` dims the page, centres a panel and paints into it
+  while the boolean under `key` is true. Only the panel's controls take the pointer, the keyboard
+  and the wheel; with `dismissable`, Escape or a click outside closes it. No more hand-made scrims
+  that swallow clicks.
+- `ui.searchField(...)` is a text field with a magnifying glass and a clear button that shows once
+  there is text. Clearing is one undoable edit, and typing, selection, input methods and narration
+  work as in any text field.
+
 ### More to draw
 
 - `canvas.shape`, `strokeShape`, `gradientShape` and `withClip(shape, ...)` draw and clip to any
