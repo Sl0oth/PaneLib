@@ -101,7 +101,9 @@ class UiTextViewTest {
             int linkX0=(int)input.caretX(4),linkX1=(int)input.caretX(28);
             assertTrue(p.pixelsLike(linkX0,(int)top,linkX1,(int)top+16,UiTextViewTest::amber)>20,"the link uses the accent");
             assertEquals(0,p.pixelsLike(10,(int)top,linkX0-1,(int)top+16,UiTextViewTest::amber),"text before the link does not");
-            assertTrue(p.pixelsLike(linkX0,(int)top+13,linkX1,(int)top+17,UiTextViewTest::amber)>(linkX1-linkX0)/2,"the link is underlined");
+            // The underline sits just under the baseline, which depends on the platform's monospaced font.
+            int ascent=p.g.getFontMetrics(new Font(Font.MONOSPACED,Font.PLAIN,12)).getAscent();
+            assertTrue(p.pixelsLike(linkX0,(int)top+ascent,linkX1,(int)top+ascent+4,UiTextViewTest::amber)>(linkX1-linkX0)/2,"the link is underlined");
         }
     }
 

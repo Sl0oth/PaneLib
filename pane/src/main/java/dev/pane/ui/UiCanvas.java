@@ -1821,10 +1821,15 @@ public final class UiCanvas {
 
     // ---------------------------------------------------------------- Minecraft textures
 
-    /** Draw caller-owned pixels with explicit fit/filter and return the exact source-point mapping. */
+    /**
+     * Draw caller-owned pixels with explicit fit/filter and return the exact source-point mapping.
+     * A viewport with no width or height draws nothing.
+     */
     public UiImagePlacement image(BufferedImage image,UiRect viewport,UiImageOptions options) {
         java.util.Objects.requireNonNull(image,"image");
         var placement=UiImagePlacement.fit(image.getWidth(),image.getHeight(),viewport,options);
+        // A window caught mid-resize can lay a page out smaller than it was designed for; that must not crash the game.
+        if(viewport.width()<=0||viewport.height()<=0||placement.imageBounds().width()<=0||placement.imageBounds().height()<=0)return placement;
         var output=(Graphics2D)graphics.create();
         try {
             output.clip(new Rectangle2D.Float(viewport.x(),viewport.y(),viewport.width(),viewport.height()));

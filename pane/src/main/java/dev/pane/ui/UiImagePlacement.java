@@ -1,14 +1,14 @@
 package dev.pane.ui;
 import java.util.Objects;
-/** Exact source-to-layout mapping used when painting an image; cover output clips to viewport. */
+/** Exact source-to-layout mapping used when painting an image; cover output clips to viewport. The viewport may be empty, in which case nothing is drawn. */
 public record UiImagePlacement(float sourceWidth,float sourceHeight,UiRect viewport,UiRect imageBounds) {
- /** Requires positive source dimensions. */
+ /** Requires positive source dimensions; the viewport and image bounds may be empty. */
  public UiImagePlacement {
   Objects.requireNonNull(viewport);Objects.requireNonNull(imageBounds);
   positive(sourceWidth);positive(sourceHeight);valid(viewport);valid(imageBounds);
  }
  private static void positive(float n){if(!Float.isFinite(n)||n<=0)throw new IllegalArgumentException("Image size must be positive and finite");}
- private static void valid(UiRect r){positive(r.width());positive(r.height());if(!Float.isFinite(r.x())||!Float.isFinite(r.y())||!Float.isFinite(r.right())||!Float.isFinite(r.bottom()))throw new IllegalArgumentException("Image bounds must be finite");}
+ private static void valid(UiRect r){if(!Float.isFinite(r.width())||!Float.isFinite(r.height())||!Float.isFinite(r.x())||!Float.isFinite(r.y())||!Float.isFinite(r.right())||!Float.isFinite(r.bottom()))throw new IllegalArgumentException("Image bounds must be finite");}
  /** Where an image of the given size lands in {@code viewport} under {@code options}. */
  public static UiImagePlacement fit(float sourceWidth,float sourceHeight,UiRect viewport,UiImageOptions options){
   positive(sourceWidth);positive(sourceHeight);valid(viewport);Objects.requireNonNull(options);

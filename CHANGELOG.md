@@ -57,6 +57,11 @@ or, copying the game-menu showcases, slanted ones. Now:
   `innerShadow` shades a sunken well from its edges inward.
 - `path.strokeGradient`, `path.strokeDashed` and `path.contains` for any path.
 
+### Fixed
+
+- An image given no room to draw (`canvas.image` or `minecraftImage` with an empty box) draws nothing.
+  It used to throw, which crashed the game when a window was caught halfway through a resize on Linux.
+
 ## 1.0.0-beta.4 — settings forms, new controls, clickable HUDs and high refresh rates
 
 ### Faster and lighter

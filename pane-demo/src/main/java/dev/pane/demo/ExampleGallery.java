@@ -50,10 +50,10 @@ public final class ExampleGallery {
         g.fill(PAPER,0,0,w,h);
         for(float y=0;y<h;y+=4)g.fill(0x04726A52,0,y,w,1);
         text(g,"PaneLib",m,m,30,INK,true);
-        text(g,"THE EXAMPLE SHELF",w-m-175,m+8,11,MUTED,true);
-        button(ui,"looks","Looks gallery",w-m-500,m+30,160,26);
-        button(ui,"skydrop","Skydrop lobby",w-m-330,m+30,160,26);
-        button(ui,"overdrive","Overdrive menu",w-m-160,m+30,160,26);
+        text(g,"THE EXAMPLE SHELF",w-m-175,m+3,11,MUTED,true);
+        button(ui,"looks","Looks gallery",w-m-500,m+23,160,24);
+        button(ui,"skydrop","Skydrop lobby",w-m-330,m+23,160,24);
+        button(ui,"overdrive","Overdrive menu",w-m-160,m+23,160,24);
         float top=m+64;
         g.fill(INK,m,top-13,w-2*m,2);
         text(g,"Different interfaces. One native library.",m,top,27,INK,true);

@@ -37,6 +37,20 @@ final class UiImagePlacementTest {
   }
   assertThrows(IllegalArgumentException.class,()->UiImagePlacement.fit(0,10,new UiRect(0,0,10,10),UiImageOptions.photo()));
   assertThrows(IllegalArgumentException.class,()->new UiImageOptions(UiImageOptions.Fit.COVER,UiImageOptions.Sampling.NEAREST,Float.NaN,0));
-  assertThrows(IllegalArgumentException.class,()->UiImagePlacement.fit(10,10,new UiRect(0,0,-1,10),UiImageOptions.photo()));
+  assertThrows(IllegalArgumentException.class,()->UiImagePlacement.fit(10,10,new UiRect(0,0,Float.NaN,10),UiImageOptions.photo()));
+ }
+ @Test void anEmptyViewportDrawsNothingInsteadOfFailing(){
+  // A window caught mid-resize lays a page out small enough that an image's box collapses to nothing.
+  for(var options:new UiImageOptions[]{UiImageOptions.photo(),UiImageOptions.pixelArt(),new UiImageOptions(UiImageOptions.Fit.STRETCH,UiImageOptions.Sampling.NEAREST,0,0)}){
+   assertEquals(0,UiImagePlacement.fit(10,10,new UiRect(5,5,40,-41),options).viewport().height());
+   assertEquals(0,UiImagePlacement.fit(10,10,new UiRect(5,5,0,40),options).viewport().width());
+  }
+  var src=new BufferedImage(2,2,BufferedImage.TYPE_INT_ARGB);src.setRGB(0,0,0xFFFFFFFF);
+  var dst=new BufferedImage(8,8,BufferedImage.TYPE_INT_ARGB);var g=dst.createGraphics();
+  try{var c=new UiCanvas(g,dst);
+   c.image(src,new UiRect(0,0,8,-3),UiImageOptions.photo());c.image(src,new UiRect(0,0,0,0),UiImageOptions.pixelArt());
+   for(int y=0;y<8;y++)for(int x=0;x<8;x++)assertEquals(0,dst.getRGB(x,y));
+   assertNull(g.getClip());
+  }finally{g.dispose();}
  }
 }

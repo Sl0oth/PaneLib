@@ -3,14 +3,19 @@ package dev.pane.ui;
 /**
  * How a screen's layout responds to window size.
  * <p>
- * Sizing purely in operating-system points keeps a screen physically consistent across
- * displays, but it means a maximised window just gets more empty space and proportionally
+ * Sizing purely in operating-system points keeps a screen the same size in every window,
+ * but it means a maximised window just gets more empty space and proportionally
  * smaller text. Scaling in direct proportion to the window is the opposite mistake: the
  * design stops being a design and becomes a zoom level.
  * <p>
  * This applies a damped middle. {@code adaptivity} is how much of the extra room is spent
  * making the interface bigger rather than fitting more in: {@code 0} is strict point sizing,
  * {@code 1} scales in lockstep with the window, and the default spends a little over half.
+ * <p>
+ * A point is a window unit, as Minecraft sees it. On macOS that follows the display's scale
+ * (a Retina display has two pixels to a point). On Windows and Linux, Minecraft ignores the
+ * monitor's scale setting, and so does this: a screen stays sharp on a 150% monitor but is
+ * not drawn any bigger there.
  *
  * @param referenceWidth  window width, in points, the design was authored for
  * @param referenceHeight window height, in points, the design was authored for
@@ -38,7 +43,7 @@ public record UiScaling(float referenceWidth, float referenceHeight, float adapt
         return new UiScaling(860, 480, .6F, .8F, 2.5F);
     }
 
-    /** Strict point sizing: the interface is the same physical size in every window. */
+    /** Strict point sizing: the interface is the same size in points in every window. */
     public static UiScaling fixed() {
         return new UiScaling(860, 480, 0, 1, 1);
     }
