@@ -145,6 +145,35 @@ a 144 Hz display and 150% display scale were not tried on Windows for this beta.
 | Runtime, demo and sources JARs built on each machine | — | Byte-identical to the Mac's |
 | Public API compared with the published 1.0.0-beta.3 jar (`javap -protected`) | No public or protected type or member removed; `UiColor`, `UiForm` and `UiKeyNames` added | Same jar |
 
+## 1.0.0-beta.5 (November 16, 2026)
+
+The release source (`df62eef` plus the version change) ran on the Mac, on the Windows 11 desktop above and
+on a Raspberry Pi 5.
+
+| Check | Mac | Windows | Raspberry Pi 5 |
+| --- | --- | --- | --- |
+| Library unit tests | 1,430 passed | 1,430 passed | 1,430 passed |
+| Development fixtures | All 23 passed, including the new `looksTest` (42 checks) for shaped controls, turned-off states, the modal and the search field | All 23 passed; `monitorTest` ran its 42 checks across two monitors | All 23 passed; `monitorTest` had one display and skipped its moves |
+| Public API compared with the published 1.0.0-beta.4 jar (`javap -protected`) | No public or protected type or member removed; `UiShape` and `UiChoiceState` added | Same source | Same source |
+
+The Pi 5 (8 GB, Raspberry Pi OS bookworm ARM64, labwc with Xwayland, a 1920x1080 virtual display at scale
+1.0) ran Minecraft on its own GPU driver with no graphics workaround: OpenGL 4.3 core on Mesa 24.2 V3D 7.1;
+Minecraft tried Vulkan first and turned the GPU down. It held 60 frames a second in the performance fixture.
+Minecraft's bundled ARM64 OpenAL crashed in native code as the process exited on every run, after the
+fixture had finished, so every run used Debian's OpenAL with
+`JAVA_TOOL_OPTIONS=-Dorg.lwjgl.openal.libname=/usr/lib/aarch64-linux-gnu/libopenal.so.1`. PaneLib has no
+sound code; a client without PaneLib was not run there to confirm it, so that is not proven.
+
+The first Pi run, on `8e481a5`, found two problems that are fixed in this beta:
+
+- Under X11 a window resize can land a frame late, so for one frame a page is laid out much smaller than
+  it will be. A demo card's image box collapsed to nothing and `UiCanvas.image` threw, which crashed the
+  game in `windowHudTest` and `exampleTest`. An image with no room now draws nothing.
+- One unit test looked for a link's underline where the Mac's monospaced font puts it; it now follows the
+  platform's font.
+
+A Raspberry Pi is not a desktop PC: this says nothing about x86-64 Linux, desktop GPUs or native Wayland.
+
 Still to try by hand: moving between monitors with different DPI, a real IME keyboard, and listening to the narrator.
 macOS and Linux desktop/GPU combinations also need their own recorded runs; an automated build or
 Ubuntu Xvfb pass cannot substitute for them.

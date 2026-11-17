@@ -4,7 +4,7 @@ PaneLib is a client-side Fabric library for building desktop-quality Minecraft s
 in plain Java. It draws natively: no browser, HTML, CSS or MCEF. A screen paints only when
 something changes and is otherwise one reused GPU texture, so idle screens cost almost nothing.
 
-**Latest:** [`1.0.0-beta.4`](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.4) (beta)
+**Latest:** [`1.0.0-beta.5`](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.5) (beta)
 · Minecraft 26.2 · Fabric Loader 0.19.3+ · Fabric API · Java 25
 
 **Full documentation:** [sl0oth.github.io/PaneLib](https://sl0oth.github.io/PaneLib/)
@@ -32,6 +32,9 @@ something changes and is otherwise one reused GPU texture, so idle screens cost 
 | Backgrounds | Title panorama, in-world, the parent screen or full-screen | ✅ 0.9.1 |
 | HUDs | In-game HUDs that can replace vanilla elements and put them back | ✅ 0.9.x |
 | HUD editor | A ready-made screen where players drag HUDs into place; HUDs can scale with GUI Scale | ✅ 1.0.0-beta.3 |
+| Any shape, any look | `UiShape` (pill, circle, cut, slanted, polygon, squircle or your own) on any button, and one `controlShape` or scoped theme restyles every built-in control | ✅ 1.0.0-beta.5 |
+| Controls, round two | Turned-off states, progress bars with your colours, progress ring, spinner, styled badge, modal panel, search field | ✅ 1.0.0-beta.5 |
+| More to draw | Ellipses, arcs, pies, clipping to any shape, shaped shadows and glows, inner shadow, gradient and dashed strokes | ✅ 1.0.0-beta.5 |
 | One-call screens | `UiScreen.open(title, painter)`, `onAction`, `onChange`, and settings saved to a file in one call | ✅ 1.0.0-beta.4 |
 | Settings forms | `ui.form` lays out labelled rows: toggles, sliders, text, dropdowns, steppers, key bindings, colours | ✅ 1.0.0-beta.4 |
 | More controls | Key binding (keys and mouse buttons), colour picker, stepper | ✅ 1.0.0-beta.4 |
@@ -41,13 +44,16 @@ something changes and is otherwise one reused GPU texture, so idle screens cost 
 | High refresh rate | Animation at the display's refresh rate (144 Hz and up), with an optional cap | ✅ 1.0.0-beta.4 |
 | Demo mod | PaneOS (a Mac-like desktop), Wayfarer menu and HUD, Pane Mail inbox | ✅ 1.0.0-beta.2 |
 | Game menu demos | Skydrop, a battle-royale lobby, and Overdrive, a car-sports menu with a code-drawn car | ✅ 1.0.0-beta.4 |
+| Looks gallery | The same controls in five looks side by side, each changing only a theme, a control shape and a few styles | ✅ 1.0.0-beta.5 |
 | World snapshot | A screen can paint the game frame behind it, so glass and blur bend the world (PaneOS's Overworld wallpaper) | ✅ 1.0.0-beta.3 |
 | In-world demo | Field kit: a panel over the running world with the live player model and real items | ✅ 1.0.0-beta.3 |
 | Speed | Draws on several cores with identical pixels: full PaneOS repaints 13–18 ms, clicks 8–13 ms (were 33 and 26) | ✅ 1.0.0-beta.3 |
 | IME input | Chinese, Japanese and Korean composition at the caret; a committed word undoes in one step | ✅ 1.0.0-beta.3 |
 | Narrator | Minecraft's narrator reads controls, their state, dialogs, toasts and list rows | ✅ 1.0.0-beta.3 |
-| Multiple monitors | Correct sharpness when moving between screens with different scaling | 🔜 1.0.0-beta.5 |
-| Linux | Tested in game, not only in CI | 🔜 1.0.0-beta.5 |
+| Multiple monitors | Stays sharp, laid out and clickable when moved between monitors and left across two (run on Windows with both at 100% scale) | ✅ 1.0.0-beta.5 |
+| Linux | Tested in game on a Raspberry Pi 5 (ARM64), not only in CI | ✅ 1.0.0-beta.5 |
+| Monitors with different scaling | A run moving between, say, a 100% and a 150% monitor | 🔜 Later |
+| Linux on a desktop PC | An x86-64 desktop with a desktop GPU | 🔜 Later |
 | Stable API | Public API frozen, with a compatibility policy for 1.x ([draft](docs/compatibility.md)) | 🔜 1.0.0 |
 | Newer Minecraft | Versions after 26.2 | 💭 Undecided |
 
@@ -57,23 +63,25 @@ something changes and is otherwise one reused GPU texture, so idle screens cost 
 
 | Platform | Result |
 |---|---|
-| macOS (Apple silicon) | 1,406 unit tests and all 20 in-game tests pass on 1.0.0-beta.4, including narrator and IME ([details](docs/platform-testing.md)) |
-| Windows 11 (RTX 2080 SUPER) | 1,406 unit tests and all 21 in-game tests pass on 1.0.0-beta.4, and the release files pass in a clean client. Run on a 49 Hz virtual display: 144 Hz, 150% display scale, a real IME keyboard and the narrator's voice not yet tried on Windows |
-| Linux | Builds and unit tests pass in CI; not yet tested in game |
+| macOS (Apple silicon) | 1,430 unit tests and all 23 in-game tests pass on 1.0.0-beta.5, including narrator and IME ([details](docs/platform-testing.md)) |
+| Windows 11 (RTX 2080 SUPER) | 1,430 unit tests and all 23 in-game tests pass on 1.0.0-beta.5, including a move between two monitors (both at 100% scale). Not yet tried on Windows: monitors with different scaling, 144 Hz, a real IME keyboard and the narrator's voice |
+| Linux ARM64 (Raspberry Pi 5, Raspberry Pi OS, Xwayland) | 1,430 unit tests and all 23 in-game tests pass on 1.0.0-beta.5 on the Pi's own GPU driver. Minecraft's bundled ARM64 sound library crashes when the game quits on this system, after the tests have finished, so the runs used the system's OpenAL ([details](docs/platform-testing.md)) |
+| Linux x86-64 | Builds and unit tests pass in CI; not yet tested in game on a desktop |
 
 ## Known limits
 
 - Beta: the API may still change before 1.0.0.
 - Minecraft 26.2 only.
 - Input methods are tested with the events Minecraft delivers, not yet with real IME keyboards.
-- Not yet tested: moving between monitors with different scaling.
+- Not yet tested: moving between monitors with different scaling. On Windows and Linux the interface
+  stays sharp on a scaled monitor but, like Minecraft's own menus, is not drawn bigger there.
 - Full repaints are costly: a full PaneOS repaint takes 13–18 ms on an RTX 2080 SUPER (about 33 ms
   before 1.0.0-beta.3). Partial repaints and idle screens are much cheaper.
 
 ## Try it (players)
 
-1. Download `panelib-1.0.0-beta.4.jar` and `panelib-demo-1.0.0-beta.4.jar` from the
-   [release page](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.4).
+1. Download `panelib-1.0.0-beta.5.jar` and `panelib-demo-1.0.0-beta.5.jar` from the
+   [release page](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.5).
 2. Put both in your Minecraft 26.2 `mods` folder with [Fabric API](https://modrinth.com/mod/fabric-api).
 3. Start the game. The demo opens on the title screen; **H** reopens it, **J** toggles the
    selected HUD in a world.
@@ -88,11 +96,11 @@ repositories {
     maven { url = uri('https://sl0oth.github.io/PaneLib/maven/') }
 }
 dependencies {
-    implementation 'dev.pane:panelib:1.0.0-beta.4'
+    implementation 'dev.pane:panelib:1.0.0-beta.5'
 }
 ```
 
-Coordinate: `dev.pane:panelib:1.0.0-beta.4`. The repository needs no login or token.
+Coordinate: `dev.pane:panelib:1.0.0-beta.5`. The repository needs no login or token.
 
 The quickest start is the [first-screen starter](examples/first-screen/README.md): a complete
 Fabric mod with five controls, an opening key and real Save/Cancel.
