@@ -54,6 +54,9 @@ in the changelog:
 
 | API | Since | Why |
 |---|---|---|
+| `UiShape`, `UiButtonStyle.shape`, `gradient`, `underline`, `UiDocument.Builder.controlShape`, `UiContext.withControlShape`, `withTheme` | 1.0.0-beta.5 | New; which controls follow a control shape, and how each fits it, may be tuned. |
+| `UiContext.paintedToggle`, `paintedCheckbox`, `paintedRadio`, `paintedTabs`, `UiChoiceState` | 1.0.0-beta.5 | New; the state handed to a painter may grow. |
+| `UiCanvas.shape`, `strokeShape`, `gradientShape`, `ellipse`, `strokeArc`, `pie`, `innerShadow`, `UiPath.strokeGradient`, `strokeDashed`, `contains` | 1.0.0-beta.5 | New; edge quality and parameter ranges may be tuned. |
 | `UiTextEffect`, `UiCanvas.rays`, `UiContext.loop`, `pulse` | 1.0.0-beta.4 | New; the look of effects and how loops pace repaints may be tuned. |
 | `UiForm`, `UiContext.form` | 1.0.0-beta.4 | New; row kinds and their spacing may grow. |
 | `UiContext.keybind`, `colorPicker`, `stepper`, `UiKeyNames`, `UiColor` | 1.0.0-beta.4 | New controls; their default look and layout may be tuned. |
