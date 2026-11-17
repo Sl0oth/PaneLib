@@ -96,6 +96,8 @@ class UiControlShapeTest {
 
         var outline = UiButtonStyle.builder().background(0).text(RED).hoverText(BLUE).border(RED).hoverBorder(BLUE).build();
         assertEquals(BLUE, outline.hoverText()); assertEquals(BLUE, outline.hoverBorder());
+        paint("o", null, ui -> ui.button("o", "", "o", 20, 20, 100, 30, outline.toBuilder().hoverBackground(GREEN).build()));
+        assertTrue(alpha(70, 35) > 0, "an outline button fills toward its hover colour");
         var copy = outline.toBuilder().background(GREEN).build();
         assertEquals(GREEN, copy.background()); assertEquals(RED, copy.text()); assertEquals(BLUE, copy.hoverBorder());
         assertNull(copy.shape());

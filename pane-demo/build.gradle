@@ -62,6 +62,7 @@ tasks.named('runClient') {
     if (project.hasProperty('apiTest')) systemProperty 'pane.demo.apiTest', 'true'
     if (project.hasProperty('easeTest')) systemProperty 'pane.demo.easeTest', 'true'
     if (project.hasProperty('menuTest')) systemProperty 'pane.demo.menuTest', 'true'
+    if (project.hasProperty('looksTest')) systemProperty 'pane.demo.looksTest', 'true'
     if (project.hasProperty('perftest')) {
         systemProperty 'pane.demo.perftest', 'true'
     }
@@ -74,7 +75,7 @@ tasks.named('runClient') {
 }
 
 // A graceful Minecraft shutdown is not proof that the fixture passed.
-def fixtureMarkers = [adoptionTest: '[AdoptionTest] complete PASS', wayfarerTest: '[WayfarerTest] complete PASS', gmailTest: '[GmailTest] complete PASS', resourceTest: '[ResourceTest] complete PASS', editingTest: '[EditingTest] complete PASS', animationTest: '[AnimationTest] complete PASS', editorTest: '[EditorTest] complete PASS', gpuLayerTest: '[GpuLayerTest] complete PASS', paneOsTest: '[PaneOsTest] complete PASS', windowHudTest: '[WindowHudTest] complete PASS', narrationTest: '[NarrationTest] complete PASS', imeTest: '[ImeTest] complete PASS', screenshotTour: '[ScreenshotTour] complete PASS', paneOsPerf: '[PaneOsPerf] complete PASS', dialogTest: '[DialogTest] complete PASS', popupTest: '[PopupTest] complete PASS', reviewTest: '[ReviewFix] complete PASS', apiTest: '[ApiTest] complete PASS', easeTest: '[EaseTest] complete PASS', menuTest: '[MenuTest] complete PASS', perftest: '[PanePerf] complete PASS']
+def fixtureMarkers = [adoptionTest: '[AdoptionTest] complete PASS', wayfarerTest: '[WayfarerTest] complete PASS', gmailTest: '[GmailTest] complete PASS', resourceTest: '[ResourceTest] complete PASS', editingTest: '[EditingTest] complete PASS', animationTest: '[AnimationTest] complete PASS', editorTest: '[EditorTest] complete PASS', gpuLayerTest: '[GpuLayerTest] complete PASS', paneOsTest: '[PaneOsTest] complete PASS', windowHudTest: '[WindowHudTest] complete PASS', narrationTest: '[NarrationTest] complete PASS', imeTest: '[ImeTest] complete PASS', screenshotTour: '[ScreenshotTour] complete PASS', paneOsPerf: '[PaneOsPerf] complete PASS', dialogTest: '[DialogTest] complete PASS', popupTest: '[PopupTest] complete PASS', reviewTest: '[ReviewFix] complete PASS', apiTest: '[ApiTest] complete PASS', easeTest: '[EaseTest] complete PASS', menuTest: '[MenuTest] complete PASS', looksTest: '[LooksTest] complete PASS', perftest: '[PanePerf] complete PASS']
 def expectedMarkers = fixtureMarkers.findAll { key, marker -> project.hasProperty(key) }.values()
 if (!expectedMarkers.isEmpty()) {
     def captured = new ByteArrayOutputStream()
@@ -113,7 +114,7 @@ if (!expectedMarkers.isEmpty()) {
         doLast {
             def output = captured.toString('UTF-8')
             if (project.hasProperty('fixtureFailureProbe')) output += '\n[Fixture] injected FAIL'
-            if (output =~ /(?m)\[(AdoptionTest|WayfarerTest|GmailTest|ResourceTest|EditingTest|AnimationTest|EditorTest|GpuLayerTest|PaneOsTest|WindowHudTest|NarrationTest|ImeTest|ScreenshotTour|PaneOsPerf|DialogTest|PopupTest|ReviewFix|ApiTest|EaseTest|PanePerf|ConsumerTest|AutoTest|pane-autotest|Fixture)\][^\r\n]*FAIL/
+            if (output =~ /(?m)\[(AdoptionTest|WayfarerTest|GmailTest|ResourceTest|EditingTest|AnimationTest|EditorTest|GpuLayerTest|PaneOsTest|WindowHudTest|NarrationTest|ImeTest|ScreenshotTour|PaneOsPerf|DialogTest|PopupTest|ReviewFix|ApiTest|EaseTest|MenuTest|LooksTest|PanePerf|ConsumerTest|AutoTest|pane-autotest|Fixture)\][^\r\n]*FAIL/
                     || expectedMarkers.any { !output.contains(it) }) {
                 throw new GradleException('Client fixture failed or did not finish. Inspect its PASS/FAIL output above.')
             }

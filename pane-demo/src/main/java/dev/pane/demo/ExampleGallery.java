@@ -27,6 +27,7 @@ public final class ExampleGallery {
                 case "mail" -> client.gui.setScreen(GmailShowcase.createScreen(s));
                 case "skydrop" -> client.gui.setScreen(SkydropShowcase.createScreen(s));
                 case "overdrive" -> client.gui.setScreen(OverdriveShowcase.createScreen(s));
+                case "looks" -> client.gui.setScreen(LooksShowcase.createScreen(s));
                 case "wayfarer-hud", "vanilla-hud" -> {
                     ExampleHudController.select(key);
                     if(client.level!=null) client.gui.setScreen(null);
@@ -50,6 +51,7 @@ public final class ExampleGallery {
         for(float y=0;y<h;y+=4)g.fill(0x04726A52,0,y,w,1);
         text(g,"PaneLib",m,m,30,INK,true);
         text(g,"THE EXAMPLE SHELF",w-m-175,m+8,11,MUTED,true);
+        button(ui,"looks","Looks gallery",w-m-500,m+30,160,26);
         button(ui,"skydrop","Skydrop lobby",w-m-330,m+30,160,26);
         button(ui,"overdrive","Overdrive menu",w-m-160,m+30,160,26);
         float top=m+64;
