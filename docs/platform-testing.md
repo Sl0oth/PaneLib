@@ -154,6 +154,10 @@ on a Raspberry Pi 5.
 | --- | --- | --- | --- |
 | Library unit tests | 1,430 passed | 1,430 passed | 1,430 passed |
 | Development fixtures | All 23 passed, including the new `looksTest` (42 checks) for shaped controls, turned-off states, the modal and the search field | All 23 passed; `monitorTest` ran its 42 checks across two monitors | All 23 passed; `monitorTest` had one display and skipped its moves |
+| `prepareRelease verifyRelease` | Candidate staged and verified | Passed | Not run |
+| Both starter consumers (bundled JAR and unpacked Maven), Minecraft smoke | Passed | Passed | Not run |
+| Release files in a clean production client | 5 of 5 passed | 5 of 5 passed, with the Mac-built files | Not run |
+| Runtime, demo and sources JARs built on each machine | — | Byte-identical to the Mac's | Not built |
 | Public API compared with the published 1.0.0-beta.4 jar (`javap -protected`) | No public or protected type or member removed; `UiShape` and `UiChoiceState` added | Same source | Same source |
 
 The Pi 5 (8 GB, Raspberry Pi OS bookworm ARM64, labwc with Xwayland, a 1920x1080 virtual display at scale
