@@ -148,3 +148,35 @@ a 144 Hz display and 150% display scale were not tried on Windows for this beta.
 Still to try by hand: moving between monitors with different DPI, a real IME keyboard, and listening to the narrator.
 macOS and Linux desktop/GPU combinations also need their own recorded runs; an automated build or
 Ubuntu Xvfb pass cannot substitute for them.
+
+## 1.0.0-beta.5 branch: two monitors (November 16, 2026)
+
+The `monitorTest` fixture (`-PmonitorTest`) logs every monitor's position, size and scale, opens the
+looks gallery at 1440x810, moves the window wholly onto a second monitor, leaves it across the edge
+between them and moves it back. After each move it checks the framebuffer and the window's scale,
+that the screen's surface is drawn at the GUI area's full resolution and matches the framebuffer,
+that every control in all five looks is on screen, and on Windows that the window is per-monitor DPI
+aware, so Windows never stretches it. On the second monitor and across the edge it puts the real
+cursor on a control with `glfwSetCursorPos` and checks the screen hovers it, then clicks a toggle,
+a dropdown, an item in its menu and a checkbox through Minecraft's own mouse handler. The dropdown
+menu and a toast, which have their own surfaces, are opened after a move. On Windows each screenshot
+is paired with a copy of the same area of the real desktop.
+
+The Windows 11 desktop above ran it at `d2de523` with two monitors side by side: Parsec's virtual
+3440x1440 display (primary, 50 Hz as GLFW reports it) and a real 1920x1080 display at 60 Hz to its
+right. **Both were at 100% display scale**: GLFW reported content scale 1.00 for each and Windows 96
+DPI for each. So this run moved between monitors of different size and refresh rate, not different
+scaling, and it finished as `complete PASS skipped=single-scale` with all 42 checks passed. No move
+changed anything: the framebuffer stayed 1440x810, the GUI scale 3 and the surface 1440x810 at 1.125x,
+and the screen did not repaint. The desktop copies matched the framebuffer screenshots pixel for pixel
+on the second monitor and across the edge, apart from the window's rounded bottom corners; on the
+primary monitor another app's window covered part of the copy, and the uncovered part matched.
+
+Moving between monitors with **different** scaling has still not been run. What the code and the
+150% run above show: on Windows, Minecraft does not ask GLFW to resize its window when the monitor's
+scale changes, so the window keeps its pixel size and framebuffer and PaneLib keeps drawing at full
+resolution; the Java 25 launcher used here declares per-monitor DPI awareness, so Windows does not
+stretch the window either. The interface stays sharp on a 150% monitor but is not drawn larger there,
+the same as vanilla Minecraft's own GUI. On macOS, moving between a Retina and a non-Retina display
+changes the framebuffer; Minecraft then resizes the open screen, which repaints at the new resolution.
+That path has not been run on two real monitors either.
