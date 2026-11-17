@@ -147,7 +147,8 @@ ui.tabs("view", "view", items, x, y, 360, 30, 6, "all", underlineStyle, underlin
 ```
 
 The controls keep their behaviour in every look. A style or control shape changes only the paint and,
-for buttons and tabs, the pointer target. Radio buttons stay round. A style that sets its own
+for buttons and tabs, the pointer target. Radio buttons take the control shape like checkboxes,
+and stay round when there is none. A style that sets its own
 `radius` keeps it under a control shape, and the smaller controls (toggles, checkboxes, sliders)
 keep their rectangular pointer targets.
 
@@ -163,6 +164,16 @@ ui.paintedToggle("lamp", "lamp", "Lamp", x, y, 44, 22, true, true, (c, s) -> {
     c.shape(0xFFFFFFFF, x + 3 + 22 * s.amount(), y + 3, 16, 16, UiShape.rect());
 });
 ui.paintedTabs("mode", "mode", items, x, y, 300, 28, 4, "solo", (c, s) -> { /* s.bounds(), s.selected() */ });
+```
+
+Progress, rings, spinners and badges come in a look of their own as well:
+
+```java
+ui.progress(x, y, 200, 10, health, 0xFF2A1A1A, 0xFFE0403A, 0xFFFFA040, UiShape.slant(4)); // a ramp in a slanted bar
+ui.progressRing(x, y, 28, 0.4);                         // or (..., thickness, track, fill)
+ui.spinner(x, y, 20);                                   // repaints only its own square while painted
+float w = ui.badge("LIVE", x, y, 16, UiButtonStyle.builder().shape(UiShape.chamfer(4))
+    .background(0xFFE0403A).border(0xFFFF8080).text(0xFFFFFFFF).build());
 ```
 
 The canvas draws and clips to the same shapes, with a few more pieces for game UIs:
