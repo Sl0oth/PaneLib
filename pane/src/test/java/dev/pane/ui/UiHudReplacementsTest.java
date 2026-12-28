@@ -58,4 +58,21 @@ class UiHudReplacementsTest {
         claims.clear();registry.draw(HOTBAR);registry.draw(HEALTH);
         assertEquals(0,evaluations.get());assertEquals(2,registry.calls.size());
     }
+    @Test void activeReportsLiveClaimsIncludingElementsOutsideTheRegistry(){
+        // The debug overlay is claimed without a Fabric wrapper; PaneLib's mixin asks active() each frame.
+        var installed=new ArrayList<Identifier>();
+        var claims=new UiHudReplacements((id,wrapper)->{if(!UiHud.DEBUG_OVERLAY.equals(id))installed.add(id);});
+        var shown=new AtomicBoolean(true);Object a=new Object(),b=new Object();
+        assertFalse(claims.active(UiHud.DEBUG_OVERLAY));
+        claims.replace(a,Set.of(UiHud.DEBUG_OVERLAY,HOTBAR),shown::get);
+        assertEquals(List.of(HOTBAR),installed);
+        assertTrue(claims.active(UiHud.DEBUG_OVERLAY));assertFalse(claims.active(HEALTH));
+        shown.set(false);assertFalse(claims.active(UiHud.DEBUG_OVERLAY));
+        claims.replace(b,Set.of(UiHud.DEBUG_OVERLAY),()->true);assertTrue(claims.active(UiHud.DEBUG_OVERLAY));
+        claims.remove(b);assertFalse(claims.active(UiHud.DEBUG_OVERLAY));
+        shown.set(true);claims.clear();assertFalse(claims.active(UiHud.DEBUG_OVERLAY));
+    }
+    @Test void debugOverlayIdIsPaneLibsOwn(){
+        assertEquals("panelib:debug_overlay",UiHud.DEBUG_OVERLAY.toString());
+    }
 }

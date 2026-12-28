@@ -137,6 +137,24 @@ HUD painting reuses `UiContext` drawing, state reads, and motion. A HUD takes no
 and the library never calls `setScreen`. Host mods own data sampling, key bindings, and
 configuration.
 
+### Repaint only what changed
+
+A changed value repaints the whole HUD, which is fine for a small label. On a bigger HUD, say which
+area a value affects and only that area is drawn and uploaded again:
+
+```java
+UiRect health = new UiRect(12, 28, 120, 24), armor = new UiRect(12, 60, 120, 24);
+ui.repaintScope("health", health);   // setValue("health", ...) now repaints only this area
+float hp = ui.animate("hp", (float) ui.numberValue("health", 20), 320, UiEasing.EASE_OUT, health);
+ui.repaintScope("armor", armor);
+```
+
+Declare scopes on every paint. A scope covers every key that starts with its name, so don't read
+those keys anywhere outside its area, and include shadows and glow in the bounds. Give `animate`,
+`sequence`, `loop`, `pulse` and `refreshAfter` bounds for the same reason: without them, each frame
+repaints the whole HUD. Areas that change in the same frame are joined into one rectangle around both.
+`hud.snapshot()` reports paints, uploaded pixels and timings if you want to check.
+
 To let players click a HUD, turn input on. Its buttons, toggles, checkboxes, steppers and sliders
 then take the mouse while the chat screen is open, which is when the cursor is free and the HUD is
 still in view; the HUD stays drawn there, and a click on a control does not reach chat:
@@ -323,6 +341,15 @@ equipment.replaceVanilla(); // remove claims, keep drawing the widget
 equipment.close();           // permanent: release claims, surface, values and registry ownership
 ```
 
+Minecraft's F3 screen isn't a Fabric HUD element, so PaneLib gives it its own ID. Claim it and show
+the HUD while the debug overlay is open to give F3 your own look:
+
+```java
+debug.replaceVanilla(UiHud.DEBUG_OVERLAY); // vanilla's F3 text and charts skip while `debug` shows
+// each client tick:
+debug.setVisible(Minecraft.getInstance().debugEntries.isOverlayVisible());
+```
+
 `replaceVanilla(...)` replaces the whole declaration, rather than adding to it. Duplicate IDs
 are harmless; invalid/null identifiers fail without changing the existing declaration. It can be
 called before `attach`; unattached HUDs never suppress vanilla. `replacedVanillaElements()` returns
@@ -341,6 +368,29 @@ Minecraft/Fabric's normal visibility gates. Without a world/player, no claim is 
 changes release retained surfaces/values/motion; enabled/visible preferences and declarations
 survive, allowing an enabled replacement to resume on rejoin. Disable explicitly if it should
 stay off across sessions. Close is permanent.
+
+### Replacing chat
+
+Chat has two halves. The lines shown while chat is closed are Fabric's `VanillaHudElements.CHAT`,
+so a HUD claims them like any other element. The open chat is a screen Minecraft creates itself,
+so `UiChat` swaps it for yours and sends what the player types through the client's own path:
+
+```java
+log.setShowOnScreens(true);                 // vanilla's closed chat draws under other screens too
+log.replaceVanilla(VanillaHudElements.CHAT);
+UiChat.replaceScreen(initial -> MyChat.createScreen(initial)); // "" for T, "/" for the command key
+// in your screen's submit handler:
+UiChat.send(screen.stringValue("draft", "")); // trimmed, recorded for the up arrow, "/..." runs as a command
+// back to vanilla:
+UiChat.restoreScreen();
+```
+
+Incoming messages come from Fabric's `ClientReceiveMessageEvents` (`CHAT` for players, `GAME` for
+joins, deaths, advancements and command feedback); vanilla only keeps 100 lines, so keep your own
+scrollback. The chat shown while sleeping stays Minecraft's, since it carries the leave-bed button.
+Interactive HUDs (`setInteractive(true)`) take the mouse on your chat screen as they do on vanilla's.
+A keep-the-HUD-visible claim matters here: while your screen is open, vanilla's closed-chat lines
+would otherwise draw beneath it, because Minecraft only hides them for its own `ChatScreen`.
 
 PaneLib installs one delegating wrapper for each claimed registry ID. When no eligible owner
 claims it, the wrapper calls the original callback chain. Close removes owner references; it

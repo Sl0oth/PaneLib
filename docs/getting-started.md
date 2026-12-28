@@ -34,6 +34,37 @@ UiScreen screen = UiScreen.of("My mod", painter)
 gives the default. The rest of this page covers documents, which add pages, a shell, your own
 theme and the other options.
 
+## A whole mod in one file
+
+A settings screen on a key, a HUD that follows the settings, and values that survive a restart. This is
+the entire client entrypoint. `UiConfig` and `UiHotkey` are unreleased: they need a build of the current
+source.
+
+```java
+public final class MyMod implements ClientModInitializer {
+    private static final UiSettings OPTIONS = UiSettings.builder()
+        .toggle("Show health", "show", true)
+        .color("Colour", "color", 0xFFFF6B6B, false)
+        .build();
+
+    @Override
+    public void onInitializeClient() {
+        UiConfig config = OPTIONS.load(FabricLoader.getInstance().getConfigDir().resolve("my-mod.properties"));
+        UiHotkey.register("My mod settings", GLFW.GLFW_KEY_H, () -> config.screen("My mod").open());
+
+        UiHud hud = new UiHud(120, 40, UiTheme.dark(), ui -> {
+            ui.canvas().roundRect(0xC0101418, 0, 0, 120, 40, 10);
+            ui.canvas().text((int) ui.numberValue("health", 20) + " HP", 14, 10, 16, config.colorValue("color"));
+        }).attach(Identifier.fromNamespaceAndPath("my_mod", "health"));
+
+        config.apply(c -> { hud.setVisible(c.booleanValue("show")); hud.invalidate(); });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player != null) hud.setValue("health", (double) client.player.getHealth());
+        });
+    }
+}
+```
+
 ## The parts you own
 
 - A `UiDocument` holds your theme, scaling policy, pages, and optional shell.

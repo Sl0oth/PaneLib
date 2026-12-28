@@ -58,6 +58,115 @@ ui.button("save", "Save", "save", column.next(32));
 A button drawn without a style is a rounded neutral button, or the document's button style when
 it sets one.
 
+### Searchable settings
+
+In the local 26.2 preview, declare the rows once. The same definition supplies the default
+values, validates files and edits, and draws a complete settings screen. Build it once per mod.
+
+```java
+private static final UiSettings OPTIONS = UiSettings.builder()
+    .section("HUD")
+    .toggle("Show hints", "hints", true)
+    .slider("Opacity", "opacity", 0, 100, 80)
+    .stepper("Columns", "columns", 1, 8, 1, 3)
+    .color("Label colour", "tint", 0xFFEAC780, false)
+    .section("Controls")
+    .keybind("Open menu", "open", GLFW.GLFW_KEY_H, true)
+    .dropdown("Layout", "layout", "auto", List.of(
+        new UiSelectOption("auto", "Automatic"), new UiSelectOption("fixed", "Fixed")))
+    .text("Display name", "name", "Name", "Player")
+    .build();
+
+void openOptions(java.nio.file.Path file) {
+    OPTIONS.screen("My mod", file).open();
+}
+```
+
+To use the values in your mod, load them once at startup. No screen has to be open:
+
+```java
+UiConfig config = OPTIONS.load(FabricLoader.getInstance().getConfigDir().resolve("my-mod.properties"));
+
+if (config.booleanValue("hints")) showHints();
+config.apply(c -> hud.setVisible(c.booleanValue("hints")));   // now, and after every change
+config.set("hints", false);                                   // change one value and save it
+config.screen("My mod").open();                               // the player edits; Save updates config
+```
+
+Reads need no fallback, since the default is already declared. A misspelled key throws and lists the
+real ones. `config.bindEditor(screen)` does the same for your own layout.
+
+Search matches all words across the heading, label, key and dropdown choices. It hides empty
+headings and keeps edits to hidden controls. Reset all changes the whole draft. Cancel or Escape
+leaves the file alone. Save validates every field and closes only after a successful write.
+An incomplete hex value takes focus so the player can fix it. Invalid or missing file values
+fall back to the corresponding default. Unrelated properties survive a save. Java Properties
+rewrites formatting and comments. A malformed file that cannot be merged is left untouched.
+
+Pass a callback to apply changes in your mod, for example
+`OPTIONS.screen("HUD", file, theme, saved -> setHintsEnabled(saved.booleanValue("hints", true))).open()`.
+It runs on the client thread after a successful save, before the screen closes. The built-in
+editor uses English button labels. For full layout or language control, draw just the fields.
+
+```java
+UiScreen.of("Options", ui -> {
+    var column = ui.column(ui.content().inset(20));
+    String filter = ui.searchField("filter", "Find a setting", column.next(30), "");
+    column.spacer(8);
+    var save = column.next(32);
+    ui.button("save", "Save", "save", save);
+    int count = OPTIONS.paint(ui, "rows", column.spacer(8).rest(), filter);
+    if (count == 0) ui.canvas().text("No matches", save.x(), save.bottom() + 16, 12, ui.theme().mutedText());
+}).bindSettings(file, OPTIONS)
+  .onChange("filter", s -> s.scrollTo("rows", 0))
+  .onAction("save", s -> { if (s.saveSettings()) s.onClose(); })
+  .open();
+```
+
+Use `screen.settingsChanged()` for an unsaved indicator, `resetSettings()` for factory defaults
+and `revertSettings()` for the last load or successful save. These programmatic changes work like
+`setValue` and do not call change handlers. A custom form can inspect `screen.invalidSetting()`.
+The automatic screen reserves the `pane.settings.` prefix. Pick unique keys, including the
+derived keys of colour pickers and steppers. Use one properties file per writer.
+
+### Large galleries and game menus
+
+A grid divides the viewport into columns and gives each cell a flat item index.
+`virtualGrid` only asks for visible rows and a small margin around them. Draw each item
+inside the supplied bounds. Use stable ids and read interactive state from the row context.
+
+```java
+UiScreen.of("Gallery", ui -> {
+    UiRect viewport = ui.content().inset(20);
+    UiGrid grid = ui.responsiveGrid(viewport, 140, 96, 8);
+    ui.virtualGrid("cards", grid, 5000, (row, item) -> {
+        String id = "card-" + item.index();
+        row.button(id, "Card " + (item.index() + 1), id, item.bounds().inset(3));
+    });
+}).arrowNavigation(true).open();
+```
+
+`grid.rows(count)` includes a partial last row. For a composited grid, pass
+`grid.rowOf(index)` to `scrollVirtualItemIntoView` or `invalidateVirtualItem` as the row number.
+Recompute the grid on resize. The underlying list shares one cleared CPU image and upload
+buffer across rows per layer. The GPU atlas retains their pixels. Do not retain a row canvas.
+
+Arrow navigation is opt-in. Tab stays in paint order. Editing, sliders, menus and application
+shortcuts take priority over arrow movement. A mod with its own controller input can call
+`screen.focusDirection(UiDirection.DOWN)`. PaneLib does not poll a controller.
+Use `room.centered(580, 400)` for a capped panel, `room.fitAspect(16F / 9)` for a preview,
+or `room.align(UiHudPlacement.Anchor.BOTTOM_RIGHT, 160, 40)` for a corner action.
+
+### A custom settings layout
+
+Use `settings.bindEditor(editor, file, onSaved)` to keep the built-in draft, search reset,
+validation, error messages and save behavior in your own screen. The editor owns its draft.
+Use `UiSettings.QUERY` for the search field, pass the result to
+`settings.paint(ui, UiSettings.LIST, body, query)`, and use `UiSettings.RESET`,
+`UiSettings.CANCEL` and `UiSettings.SAVE` as button actions. Reserve those IDs for the editor.
+Read values from the editing context to draw a live preview without modifying the parent.
+The callback runs once after a successful save and before the editor closes.
+
 ### Saved settings
 
 `screen.settings(file, defaults)` loads values from a properties file before the screen opens, and
@@ -97,8 +206,9 @@ UiScreen.of("My mod", ui -> {
     .open();
 ```
 
-The rows lambda runs twice on each paint, once to measure and once to draw, so it should only
-describe rows. For a row the form does not have, `form.row(height)` reserves a full-width rectangle;
+The rows lambda runs once to measure and once to draw. When the form needs a scrollbar,
+it measures again at the reduced width. Keep side effects outside the lambda. Below 260 layout
+units, labels move above their controls. For a row the form does not have, `form.row(height)` reserves a full-width rectangle;
 draw into it with `form.ui()` when `form.painting()` is true.
 
 The controls also work on their own:
@@ -944,7 +1054,24 @@ Negative camera pitch looks down. Height is the requested **unprojected** 1.8-bl
 as a fraction of the slot, also limited by a 1.1-block-wide standing frame. Foot coordinates are
 normalized within the slot; the default is bottom-center with a small inset. Rotating the camera
 can extend the projected soles around that anchor. Extreme anchors/rotations may intentionally
-clip, so leave padding. This API is for a standing avatar, not animated poses, equipment or capes.
+clip, so leave padding. This API is for a standing avatar, not animated poses, held items or capes.
+
+To dress the preview, pass the armor it wears as a fourth argument:
+
+```java
+List<ItemStack> worn = List.of(new ItemStack(Items.DIAMOND_HELMET), new ItemStack(Items.DIAMOND_CHESTPLATE),
+    new ItemStack(Items.DIAMOND_LEGGINGS), new ItemStack(Items.DIAMOND_BOOTS));
+NativeOverlayRenderer overlays = nativeUi ->
+    nativeUi.playerPreview("avatar", resolvedPlayerSkin, presentation, worn);
+```
+
+Each stack goes in the slot its equippable component names, so order doesn't matter, and
+Minecraft's own armor layer draws it. Stacks that aren't worn in a head, chest, legs
+or feet slot (a sword, a block) are left off; a later stack for the same slot replaces an earlier one.
+Build the list once, as with the presentation; the stacks are read while each frame renders.
+Minecraft only lets you create item stacks after it has bound item components, which happens when a
+world or server is joined, so a dressed preview belongs on an in-game screen; at the title screen,
+use the bare overload.
 
 Fixed settings ignore the pointer. `.followPointer(true)` adds bounded head tracking without
 repainting the retained UI; menus/dialogs/custom focus scopes suspend tracking while they block

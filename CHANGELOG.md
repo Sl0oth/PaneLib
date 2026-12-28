@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+- HUDs repaint only what changed, the way screens do. `ui.repaintScope("hp", bounds)` in a HUD's painter
+  makes `hud.setValue("hp", ...)` repaint and upload just that area, and `animate`/`sequence` with bounds
+  repaint only those bounds. HUDs that declare neither work as before.
+- `ui.loop`, `ui.pulse`, `ui.spinner` and `ui.refreshAfter` now run on HUDs. They used to stand still there.
+- `UiSettings.load(file)` returns a `UiConfig`: your saved settings, readable at startup with no screen
+  open. `config.booleanValue("hints")` needs no fallback, `config.set(...)` saves one value,
+  `config.screen("My mod")` opens the editor, and `config.apply(...)` runs your code now and after each change.
+- `UiHotkey.register("My mod settings", GLFW.GLFW_KEY_H, action)` adds a key to Minecraft's Controls in one call.
+- Fixed: on a screen, a timed `refreshAfter` with a fixed delay never fired while another area kept
+  repainting, such as a clock beside a spinner; and an animation that ended during a repaint elsewhere
+  could stop just short of its last frame.
+- `UiChat` replaces Minecraft's chat screen: `UiChat.replaceScreen(initial -> screen)` opens your
+  screen for the chat key, the command key and a signed-command prompt's "suggest command", and
+  `UiChat.restoreScreen()` gives chat back. `UiChat.send(line)` sends a line exactly as vanilla chat
+  does (normalised, cut to 256, added to the up-arrow history, `/...` as a command). Together with
+  `hud.replaceVanilla(VanillaHudElements.CHAT)` for the closed-chat lines, a mod can restyle chat
+  completely. Interactive HUDs also take the mouse on the replacement screen. Bed chat stays vanilla.
+- Virtual lists keep their GPU atlas when items are appended (a chat log no longer reallocates it per
+  message), keep their rasterized rows when a partial repaint misses the list (a blinking status
+  line no longer re-rasterizes every visible row), and hide native item/entity slots in rows outside
+  the list's viewport instead of drawing them over whatever lies beyond it, as scroll regions do.
+- `NativeOverlayContext.playerPreview(slotId, skin, options, worn)` draws the world-free player preview
+  wearing armor: pass the helmet, chestplate, leggings and boots as `ItemStack`s, in any order, and
+  each is worn in the slot its equippable component names, drawn by Minecraft's own armor layer. The
+  existing overloads and `UiPlayerPreview` are unchanged. Minecraft only creates item stacks once a
+  world or server has bound item components, so dressed previews belong on in-game screens.
+- `UiHud.DEBUG_OVERLAY` lets a HUD replace Minecraft's F3 debug overlay:
+  `hud.replaceVanilla(UiHud.DEBUG_OVERLAY)` skips vanilla's debug text and charts while the HUD is
+  presented, the same claim rules as Fabric's `VanillaHudElements`. Fabric has no ID for it because
+  the game draws it outside the HUD. Nothing changes for HUDs that don't claim it.
+
 ## 1.0.0-beta.5 — any shape and look for built-in controls, and the controls that were missing
 
 ### Any shape, any look, for the built-in controls

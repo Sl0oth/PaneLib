@@ -218,6 +218,14 @@ public final class UiContext {
         if (id != null) interactions.live.narrations.put(id, UiNarration.of(role, label, state));
     }
 
+    /** Give a form control its visible label while keeping its current state and role. */
+    void formLabel(String id, String label) {
+        UiNarration n = interactions.live.narrations.get(id);
+        if (n != null && label != null && !label.isBlank()) {
+            interactions.live.narrations.put(id, new UiNarration(n.role(), label, n.state(), n.position(), n.count()));
+        }
+    }
+
     private static String onOff(boolean on) { return on ? "on" : "off"; }
 
     /** Whether the pointer is over control {@code id}. Reading it ties that control's pixels to its hover, so its hover changes repaint it. */
@@ -511,8 +519,8 @@ public final class UiContext {
     /**
      * Declares that state keys starting with {@code keyPrefix} only change what is painted inside
      * {@code bounds}, such as one window's own selection and fields. Changing such a key, by
-     * {@link UiScreen#setValue}, a selectable, toggle or slider, then repaints only that region
-     * instead of the page. Declare it on every paint; keys read anywhere outside the region must
+     * {@link UiScreen#setValue}, {@link UiHud#setValue}, a selectable, toggle or slider, then repaints
+     * only that region instead of the page or HUD. Declare it on every paint; keys read anywhere outside the region must
      * not use the prefix. Several declarations of one prefix combine.
      */
     public void repaintScope(String keyPrefix, UiRect bounds) {
@@ -726,6 +734,36 @@ public final class UiContext {
     }
 
     /**
+     * A scrolling grid backed by the same bounded row atlas as {@link #virtualList}.
+     * The painter gets the flat item index and its cell. Use {@link UiGrid#rowOf} when
+     * revealing or invalidating a row on the screen. Choose a row height of at least one.
+     */
+    public void virtualGrid(String id, UiGrid grid, int itemCount, BiConsumer<UiContext, UiVirtualItem> painter) {
+        java.util.Objects.requireNonNull(grid, "grid");
+        java.util.Objects.requireNonNull(painter, "painter");
+        if (!(grid.rowHeight() >= 1) || !Float.isFinite(grid.rowHeight() + grid.rowGap()))
+            throw new IllegalArgumentException("Grid needs a finite row height of at least one and a finite gap");
+        virtualList(id, grid.bounds(), grid.rows(itemCount), grid.rowHeight(), grid.rowGap(), (row, item) -> {
+            int start = item.index() * grid.columns();
+            int end = start + Math.min(itemCount - start, grid.columns());
+            for (int i = start; i < end; i++) {
+                int firstHit = row.hitRegions.size();
+                painter.accept(row, new UiVirtualItem(i, grid.cell(i)));
+                // A card's position is its flat index, even when several share one GPU row.
+                for (int h = firstHit; h < row.hitRegions.size(); h++) {
+                    String target = row.hitRegions.get(h).id();
+                    var live = row.interactions.live;
+                    UiNarration own = live.namedNarrations.getOrDefault(target, live.narrations.get(target));
+                    if (own != null && own.position() > 0) continue;
+                    var descriptions = live.namedNarrations.containsKey(target) ? live.namedNarrations : live.narrations;
+                    descriptions.put(target, new UiNarration(UiNarration.Role.LIST_ROW,
+                        own == null ? "" : own.label(), own == null ? null : own.state(), i + 1, itemCount));
+                }
+            }
+        });
+    }
+
+    /**
      * Paints only a bounded visible/overscan window of a large fixed-height list. PaneLib retains
      * those rows in a GPU atlas, moves them without repainting page chrome, and uploads only rows
      * that enter the cache or are explicitly invalidated.
@@ -830,7 +868,7 @@ public final class UiContext {
                 : java.awt.geom.AffineTransform.getTranslateInstance(offsetX, offsetY).createTransformedShape(shape)));
     }
 
-    private static void requireConsumerInteractionId(String id) {
+    static void requireConsumerInteractionId(String id) {
         if (id != null && (id.startsWith("menu:") && id.indexOf(':', 5) >= 0 || id.startsWith("menu-body:")
                 || id.startsWith("toast-dismiss:") || id.equals("dialog-confirm")
                 || id.equals("dialog-cancel") || id.equals("dialog-body") || id.equals("dialog-backdrop"))) {
@@ -1981,7 +2019,7 @@ public final class UiContext {
     /**
      * Lays out labelled settings rows in {@code bounds}, scrolling when they do not fit:
      * {@code ui.form("settings", bounds, form -> { form.toggle("Show hints", "hints", true); ... })}.
-     * {@code rows} runs twice per paint, once to measure and once to draw, so it must only describe rows.
+     * {@code rows} runs to measure and again to draw, with one extra measurement when a scrollbar is needed.
      */
     public void form(String id, UiRect bounds, Consumer<UiForm> rows) {
         java.util.Objects.requireNonNull(rows, "rows");
@@ -2277,7 +2315,7 @@ public final class UiContext {
     }
 
     /** Custom painting with normal pointer/keyboard activation, focus ring and disabled handling.
-     * The label is exposed as semantic metadata and a tooltip; automatic narrator output is not implemented. */
+     * The label supplies the button narration and optional tooltip. */
     public void paintedButton(String id, String label, String action, float x, float y, float width, float height,
                               float radius, boolean enabled, java.util.function.BiConsumer<UiCanvas, UiButtonState> painter) {
         java.util.Objects.requireNonNull(painter, "painter");
@@ -2692,7 +2730,7 @@ public final class UiContext {
      * starts again, for a spinning sunburst, a sweeping highlight or a marquee. While a paint calls
      * it, {@code bounds} (the whole page when null) repaints once per displayed frame; stop calling
      * it and the screen is idle again. With motion turned off it stays at 0 and repaints nothing.
-     * Screens only: a HUD is painted when its content changes.
+     * On a HUD, pass {@code bounds}: without them the whole HUD repaints every frame.
      */
     public float loop(int periodMillis, UiRect bounds) {
         if (animationClock != null && animationClock.motionScale() == 0) return 0;
@@ -2828,6 +2866,11 @@ public final class UiContext {
             painter.accept(withContent(new UiRect(px, py, panelWidth, panelHeight)));
         } finally { modal.collecting = false; }
         return true;
+    }
+
+    /** Search with a single id for focus and state, filling a layout cell. */
+    public String searchField(String key, String placeholder, UiRect bounds, String fallback) {
+        return searchField(key, key, placeholder, bounds.x(), bounds.y(), bounds.width(), bounds.height(), fallback);
     }
 
     /** {@link #searchField(String, String, String, float, float, float, float, String, UiInputStyle)} in the default input style. */

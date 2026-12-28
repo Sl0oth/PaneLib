@@ -37,8 +37,77 @@ final class WindowHudAuditTest {
     private String pendingClick;
     private Runnable pendingNext;
 
+    private static final UiSettings OPTIONS = UiSettings.builder().toggle("Show HUD", "hud", true).build();
+    private static final UiRect DIGIT = new UiRect(220, 20, 70, 40), BAR = new UiRect(20, 90, 200, 16),
+        SPINNER = new UiRect(20, 130, 34, 34), CLOCK = new UiRect(300, 130, 40, 30);
+    private java.nio.file.Path configFile;
+    private UiConfig config;
+    private int applied;
+    private UiHud region;
+    private UiHud.Snapshot regionMark;
+    private int[] expected;
+    private String comparing;
+
+    /** Text, a soft shadow and round corners cross the areas, so a clipped repaint has edges to get wrong. */
+    private static void paintRegions(UiContext ui) {
+        var g = ui.canvas();
+        g.shadow(0x80000000, 12, 0, 4, 12, 12, 376, 172, 14);
+        g.roundRect(0xE0182028, 12, 12, 376, 172, 14);
+        g.text("A wide line of text that runs behind it all", 20, 32, 17, 0xFF8090A0);
+        ui.repaintScope("digit", DIGIT);
+        g.text(Integer.toString((int) ui.numberValue("digit", 0)), 240, 22, 28, 0xFFFFFFFF);
+        ui.repaintScope("bar", BAR);
+        float bar = ui.animate("bar", (float) ui.numberValue("bar", 0), 400, UiEasing.EASE_OUT, BAR);
+        g.roundRect(0xFF5B9BE3, BAR.x(), BAR.y(), BAR.width() * bar, BAR.height(), 8);
+        ui.animate("wide", (float) ui.numberValue("wide", 0), 400, UiEasing.EASE_OUT);
+        if (!ui.booleanValue("spin", false)) return;
+        ui.spinner(SPINNER.x() + 2, SPINNER.y() + 2, 30);
+        ui.refreshAfter(250, CLOCK);
+        g.fill(0xFF000000 | (int) (System.nanoTime() / 250_000_000L % 4096), CLOCK.x(), CLOCK.y(), CLOCK.width(), CLOCK.height());
+    }
+
+    private static Object field(Object owner, String name) throws Exception {
+        var field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(owner);
+    }
+    private static int[] raster(UiHud hud) throws Exception { return (int[]) field(field(hud, "surface"), "pixels"); }
+    private int clockPixel() {
+        var q = region.rasterQuality();
+        return (int) (CLOCK.centerY() * q.pixelHeight() / region.height()) * q.pixelWidth() + (int) (CLOCK.centerX() * q.pixelWidth() / region.width());
+    }
+    /** Repaints the whole HUD; {@link #matches} then compares that with what the partial repaints left. */
+    private void compareNext(String label) throws Exception {
+        expected = raster(region).clone(); comparing = label;
+        region.invalidate();
+        advance(400);
+    }
+    private void matches() throws Exception {
+        int[] full = raster(region);
+        int different = 0;
+        for (int i = 0; i < full.length; i++) if (full[i] != expected[i]) different++;
+        check(different == 0, comparing + " matches a full repaint pixel for pixel, " + different + " differ");
+    }
+    private void cost(String label) {
+        var now = region.snapshot();
+        double paints = Math.max(1, now.paints() - regionMark.paints());
+        System.out.printf(Locale.ROOT, "[WindowHudTest] %s: %.3f ms raster, %.3f ms upload per paint over %.0f paints%n", label,
+            (now.totalRasterNanos() - regionMark.totalRasterNanos()) / 1e6 / paints, (now.totalUploadNanos() - regionMark.totalUploadNanos()) / 1e6 / paints, paints);
+    }
+    private void checkBounded(String label, int fewestPaints) throws Exception {
+        var now = region.snapshot();
+        long paints = now.paints() - regionMark.paints(), each = (now.uploadedPixels() - regionMark.uploadedPixels()) / Math.max(1, paints);
+        cost(label);
+        check(paints >= fewestPaints && each * 5 < raster(region).length, label + " repaints only its area, " + each + " of "
+            + raster(region).length + " pixels a paint over " + paints + " paints");
+    }
+
     /** Counts each watched vanilla element's own renderer; a HUD replacing it wraps this from outside. */
     void install() {
+        configFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("pane-hotkey-audit.properties");
+        try { java.nio.file.Files.deleteIfExists(configFile); } catch (java.io.IOException kept) { throw new java.io.UncheckedIOException(kept); }
+        config = OPTIONS.load(configFile).apply(c -> applied++);
+        UiHotkey.register("PaneLib audit settings", GLFW.GLFW_KEY_F10, () -> config.screen("Audit").open());
         for (var id : WATCHED)
             HudElementRegistry.replaceElement(id, original -> (graphics, delta) -> {
                 drawn.merge(id, 1L, Long::sum);
@@ -246,8 +315,80 @@ final class WindowHudAuditTest {
                     probe.close();
                     advance(500);
                 }
-                case 32 -> { mark(); advance(1000); }
-                case 33 -> {
+                case 32 -> {
+                    region = new UiHud(400, 200, UiTheme.dark(), WindowHudAuditTest::paintRegions);
+                    region.setValue("digit", 1); region.setValue("bar", 0);
+                    region.attach(Identifier.fromNamespaceAndPath("pane_demo", "region_probe"));
+                    advance(900);
+                }
+                case 33 -> { regionMark = region.snapshot(); region.setValue("digit", 2); advance(500); }
+                case 34 -> {
+                    long paints = region.snapshot().paints() - regionMark.paints(), sent = region.snapshot().uploadedPixels() - regionMark.uploadedPixels();
+                    check(paints == 1 && sent * 8 < raster(region).length, "a scoped HUD value repaints only its area, " + sent + " of " + raster(region).length + " pixels in " + paints + " paint");
+                    compareNext("a scoped repaint");
+                }
+                case 35 -> { matches(); regionMark = region.snapshot(); region.setValue("bar", 1); advance(900); }
+                case 36 -> {
+                    checkBounded("a bounded HUD animation", 8);
+                    compareNext("a finished animation");
+                }
+                case 37 -> { matches(); region.setValue("spin", true); advance(300); }
+                case 38 -> { regionMark = region.snapshot(); advance(1500); }
+                case 39 -> {
+                    checkBounded("a HUD spinner", 20);
+                    long late = System.nanoTime() / 250_000_000L % 4096 - (raster(region)[clockPixel()] & 0xFFF);
+                    check(late >= 0 && late <= 1, "a HUD clock keeps ticking beside the spinner, " + late + " ticks late");
+                    region.setValue("spin", false);
+                    advance(400);
+                }
+                case 40 -> {
+                    regionMark = region.snapshot();
+                    region.setValue("wide", 1);
+                    advance(900);
+                }
+                case 41 -> { cost("the same HUD without bounds"); regionMark = region.snapshot(); advance(700); }
+                case 42 -> {
+                    check(region.snapshot().paints() == regionMark.paints(), "an idle HUD paints nothing");
+                    region.close();
+                    KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F10));
+                    advance(900);
+                }
+                case 43 -> {
+                    check(c.gui.screen() instanceof UiScreen, "UiHotkey opens the settings screen");
+                    var screen = (UiScreen) c.gui.screen();
+                    screen.setValue("hud", false);
+                    check(config.booleanValue("hud"), "a draft edit leaves the saved settings alone");
+                    screen.requestFocus(UiSettings.SAVE);
+                    advance(400);
+                }
+                case 44 -> {
+                    c.gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0));
+                    advance(400);
+                }
+                case 45 -> {
+                    check(c.gui.screen() == null && !config.booleanValue("hud") && applied == 2,
+                        "Save updates UiConfig and runs its listener once, ran " + applied);
+                    check(!OPTIONS.load(configFile).booleanValue("hud"), "and the next start reads the saved value");
+                    java.nio.file.Files.deleteIfExists(configFile);
+                    advance(300);
+                }
+                case 46 -> {
+                    var screen = UiScreen.of("Regions", WindowHudAuditTest::paintRegions).open();
+                    screen.setValue("spin", true);
+                    advance(2000);
+                }
+                case 47 -> {
+                    var screen = (UiScreen) c.gui.screen();
+                    float scale = (float) field(screen, "surfaceQualityScale");
+                    int[] pixels = (int[]) field(field(screen, "surface"), "pixels");
+                    int at = (int) (CLOCK.centerY() * scale) * screen.rasterQuality().pixelWidth() + (int) (CLOCK.centerX() * scale);
+                    long late = System.nanoTime() / 250_000_000L % 4096 - (pixels[at] & 0xFFF);
+                    check(late >= 0 && late <= 1, "a screen clock keeps ticking beside a spinner, " + late + " ticks late");
+                    screen.onClose();
+                    advance(400);
+                }
+                case 48 -> { mark(); advance(1000); }
+                case 49 -> {
                     check(allDrew(WATCHED), "removing the HUD restores vanilla");
                     c.disconnect(new TitleScreen(), false);
                     advance(800);

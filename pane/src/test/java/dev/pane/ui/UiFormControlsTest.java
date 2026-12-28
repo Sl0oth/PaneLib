@@ -224,4 +224,62 @@ class UiFormControlsTest {
             assertSame(ui, custom.ui());
         }
     }
+
+    @Test void narrowFormsStackLabelsAndExposeThemToNarration() {
+        try (var p = new Paint()) {
+            p.ui().form("slim", new UiRect(12, 12, 170, 580), f -> f
+                .toggle("Allow hints", "hints", false)
+                .text("Display name", "name", "", "")
+                .slider("Volume", "vol", 0, 100, 70));
+            assertTrue(p.inked(12, 12, 120, 30));
+            assertTrue(p.hit("hints").orElseThrow().y() >= 30);
+            assertEquals(170, p.hit("name").orElseThrow().width());
+            var narration = p.interactions.live.narrations;
+            assertEquals("Allow hints", narration.get("hints").label());
+            assertEquals("off", narration.get("hints").state());
+            assertEquals("Display name", narration.get("name").label());
+            assertEquals("Volume", narration.get("vol").label());
+            assertEquals("70%", narration.get("vol").state());
+        }
+    }
+
+    @Test void filteredSettingsLeaveHiddenDraftValuesAlone() {
+        try (var p = new Paint()) {
+            var form = UiSettings.builder().section("General").toggle("On", "on", true)
+                .section("Details").text("Name", "name", "", "Unknown").build();
+            p.values.put("name", "Edited");
+            var bounds = new UiRect(10, 10, 400, 250);
+            assertEquals(1, form.paint(p.ui(), "list", bounds, "Gen"));
+            assertTrue(p.hit("on").isPresent());
+            assertTrue(p.inputs.isEmpty());
+            assertEquals(0, form.paint(p.ui(), "list", bounds, "unrelated"));
+            assertTrue(p.hits.isEmpty());
+            assertEquals(2, form.paint(p.ui(), "list", bounds, ""));
+            assertEquals("Edited", p.values.get("name"));
+        }
+    }
+
+    @Test void gridFallbackPaintsOnlyTheVisibleWindowAndClipsPartialRows() {
+        try (var p = new Paint()) {
+            var bounds = new UiRect(20, 40, 360, 92);
+            var grid = UiGrid.columns(bounds, 3, 40, 6).gaps(3, 8);
+            var seen = new ArrayList<Integer>();
+            p.ui().virtualGrid("tiles", grid, 7, (ui, item) -> {
+                seen.add(item.index());
+                assertEquals(grid.cell(item.index()), item.bounds());
+                var b = item.bounds();
+                ui.hit("tile-" + item.index(), "choose", b.x(), b.y(), b.width(), b.height());
+            });
+            assertEquals(List.of(0,1,2,3,4,5,6), seen);
+            assertEquals(6, p.hits.size());
+            assertEquals(5, p.interactions.live.narrations.get("tile-4").position());
+            assertEquals(7, p.interactions.live.narrations.get("tile-4").count());
+            assertEquals(136, p.scrolls.getFirst().contentHeight());
+            seen.clear();
+            p.ui().virtualGrid("tiles", grid, 50000, (ui, item) -> seen.add(item.index()));
+            assertEquals(9, seen.size());
+            p.ui().virtualGrid("tiles", grid, 0, (ui, item) -> fail());
+            assertEquals(0, p.scrolls.getFirst().contentHeight());
+        }
+    }
 }

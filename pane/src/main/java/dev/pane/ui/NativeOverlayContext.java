@@ -1,5 +1,6 @@
 package dev.pane.ui;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
@@ -164,10 +165,25 @@ public final class NativeOverlayContext {
      * Settings must be non-null, even if the slot is absent.</p>
      */
     public void playerPreview(String slotId, PlayerSkin skin, UiPlayerPreview options) {
+        playerPreview(slotId, skin, options, List.of());
+    }
+
+    /**
+     * {@link #playerPreview(String, PlayerSkin, UiPlayerPreview)} wearing armor. Each stack goes in
+     * the slot its equippable component names (head, chest, legs or feet), so order does not matter;
+     * a later stack for the same slot replaces an earlier one, and stacks that aren't worn there,
+     * such as tools, are left off. Minecraft's own armor layer draws them.
+     * Stacks are read while this frame renders; pass copies if you change them afterwards. Minecraft
+     * only lets item stacks be created once it has bound item components, in a world or on a server,
+     * so build the list there; the preview itself still needs no player entity.
+     * {@code worn} must be non-null; empty means bare.
+     */
+    public void playerPreview(String slotId, PlayerSkin skin, UiPlayerPreview options, List<ItemStack> worn) {
         Objects.requireNonNull(options, "options");
+        Objects.requireNonNull(worn, "worn");
         var frame = PlayerPreviewRenderer.frame(bounds.get(slotId), guiScale, options, mouseX, mouseY, pointerBlocked);
         if (frame == null) return;
-        PlayerPreviewRenderer.render(graphics, frame, skin, options);
+        PlayerPreviewRenderer.render(graphics, frame, skin, options, worn);
         renderedEntityCount++;
     }
 

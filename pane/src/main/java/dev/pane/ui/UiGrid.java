@@ -34,6 +34,17 @@ public final class UiGrid {
         return new UiGrid(bounds, this.columns, rowHeight, columns, rows);
     }
 
+    /** The grid's original viewport. */
+    public UiRect bounds() { return bounds; }
+    /** Height of each row. */
+    public float rowHeight() { return rowHeight; }
+    /** Space between consecutive rows. */
+    public float rowGap() { return rowGap; }
+    /** Number of rows including a partial final row. */
+    public int rows(int itemCount) { return itemCount <= 0 ? 0 : 1 + (itemCount - 1) / columns; }
+    /** Row to reveal or invalidate for an item index. */
+    public int rowOf(int index) { return index < 0 ? -1 : index / columns; }
+
     /** Number of columns. */
     public int columns() { return columns; }
 
@@ -54,7 +65,7 @@ public final class UiGrid {
 
     /** Height the grid needs for {@code itemCount} items. */
     public float contentHeight(int itemCount) {
-        int rows = Math.max(0, (Math.max(0, itemCount) + columns - 1) / columns);
+        int rows = rows(itemCount);
         return rows == 0 ? 0 : rows * rowHeight + (rows - 1) * rowGap;
     }
 }

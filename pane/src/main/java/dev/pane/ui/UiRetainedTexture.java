@@ -44,6 +44,38 @@ final class UiRetainedTexture {
         UiParallel.forEach(image.getHeight(), row -> Arrays.fill(pixels, row * width, row * width + width, 0));
     }
 
+    /** Clears one rectangle, which must lie inside the surface. */
+    void clear(PixelRect area) {
+        int stride = image.getWidth();
+        java.util.function.IntConsumer row = r -> {
+            int start = (area.y() + r) * stride + area.x();
+            Arrays.fill(pixels, start, start + area.width(), 0);
+        };
+        if ((long) area.width() * area.height() >= 1 << 17) UiParallel.forEach(area.height(), row);
+        else for (int r = 0; r < area.height(); r++) row.accept(r);
+    }
+
+    /**
+     * Sends a repainted rectangle with a one-pixel guard on every side, taken from the raster as it
+     * stands; it never rerasterizes neighbouring content. Returns the pixels uploaded.
+     */
+    int upload(PixelRect area) {
+        if (area.width() <= 0 || area.height() <= 0) return 0;
+        return upload(area.x() - 1, area.y() - 1, area.width() + 2, area.height() + 2);
+    }
+
+    /** Whole pixels of a surface. */
+    record PixelRect(int x, int y, int width, int height) {
+        /** The pixels a layout rectangle touches, clamped to a {@code width} by {@code height} surface. */
+        static PixelRect of(UiRect region, double scaleX, double scaleY, int width, int height) {
+            int x = Math.clamp((int) Math.floor(region.x() * scaleX), 0, width);
+            int y = Math.clamp((int) Math.floor(region.y() * scaleY), 0, height);
+            int right = Math.clamp((int) Math.ceil(region.right() * scaleX), x, width);
+            int bottom = Math.clamp((int) Math.ceil(region.bottom() * scaleY), y, height);
+            return new PixelRect(x, y, right - x, bottom - y);
+        }
+    }
+
     /** Sends the whole raster to the GPU; returns the pixels uploaded. */
     int upload() { return upload(0, 0, image.getWidth(), image.getHeight()); }
 

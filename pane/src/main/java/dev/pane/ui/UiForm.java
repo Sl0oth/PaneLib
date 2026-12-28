@@ -27,7 +27,8 @@ public final class UiForm {
     /** Height of the rows so far. */
     public float height() { return y - top; }
 
-    private float controlWidth() { return Math.max(Math.min(width, 96), Math.min(260, width * .46F)); }
+    private boolean stacked() { return width < 260; }
+    private float controlWidth() { return stacked() ? width : Math.min(260, width * .46F); }
 
     private UiRect control(float rowHeight, float controlHeight) {
         float w = controlWidth();
@@ -35,19 +36,27 @@ public final class UiForm {
     }
 
     private void label(String label, float rowHeight) {
-        if (!paint || label == null || label.isEmpty()) return;
-        UiCanvas canvas = ui.canvas();
-        String family = ui.theme().fontFamily();
-        String shown = canvas.ellipsize(label, Math.max(0, width - controlWidth() - 12), 11, Font.PLAIN, family);
-        canvas.text(shown, x, y + Math.min(rowHeight, ROW) / 2 - canvas.textHeight(11, Font.PLAIN, family) / 2, 11,
-            ui.theme().text(), Font.PLAIN, family);
+        if (label == null || label.isEmpty()) return;
+        float labelHeight = stacked() ? 18 : rowHeight;
+        if (paint) {
+            UiCanvas canvas = ui.canvas();
+            String family = ui.theme().fontFamily();
+            float room = stacked() ? width : width - controlWidth() - 12;
+            String shown = canvas.ellipsize(label, room, 11, Font.PLAIN, family);
+            canvas.text(shown, x, y + (labelHeight - canvas.textHeight(11, Font.PLAIN, family)) / 2, 11,
+                ui.theme().text(), Font.PLAIN, family);
+            if (!shown.equals(label)) ui.tooltip("form-label:" + x + ":" + y, label, x, y, room, labelHeight);
+        }
+        if (stacked()) y += labelHeight;
     }
 
     /** A heading above the rows that follow. */
     public UiForm section(String title) {
         if (height() > 0) y += 10;
         if (paint) {
-            ui.canvas().text(title == null ? "" : title, x, y + 6, 12, ui.theme().text(), Font.BOLD, ui.theme().fontFamily());
+            String family = ui.theme().fontFamily();
+            String shown = ui.canvas().ellipsize(title == null ? "" : title, width, 12, Font.BOLD, family);
+            ui.canvas().text(shown, x, y + 6, 12, ui.theme().text(), Font.BOLD, family);
             ui.canvas().fill(ui.theme().border(), x, y + 29, width, 1);
         }
         y += 34;
@@ -69,6 +78,7 @@ public final class UiForm {
     public UiForm toggle(String label, String key, boolean fallback) {
         label(label, ROW);
         if (paint) ui.toggle(key, x + width - 31, y + (ROW - 18) / 2, fallback);
+        if (paint) ui.formLabel(key, label);
         y += ROW;
         return this;
     }
@@ -78,14 +88,15 @@ public final class UiForm {
         label(label, ROW);
         if (paint) {
             UiRect area = control(ROW, 16);
-            float number = 40;
-            double value = ui.slider(key, area.x() + 8, area.y(), area.width() - number - 16, minimum, maximum, fallback);
+            float number = Math.min(40, area.width() / 3);
+            double value = ui.slider(key, area.x() + 8, area.y(), Math.max(1, area.width() - number - 16), minimum, maximum, fallback);
             boolean whole = minimum == Math.rint(minimum) && maximum == Math.rint(maximum) && maximum - minimum >= 2;
             String shown = whole ? Long.toString(Math.round(value)) : UiContext.formatNumber(Math.round(value * 100) / 100D, .01);
             String family = ui.theme().fontFamily();
             ui.canvas().text(shown, area.right() - ui.canvas().textWidth(shown, 10, Font.PLAIN, family),
                 y + ROW / 2 - ui.canvas().textHeight(10, Font.PLAIN, family) / 2, 10, ui.theme().mutedText(), Font.PLAIN, family);
         }
+        if (paint) ui.formLabel(key, label);
         y += ROW;
         return this;
     }
@@ -94,6 +105,7 @@ public final class UiForm {
     public UiForm text(String label, String key, String placeholder, String fallback) {
         label(label, ROW);
         if (paint) ui.textField(key, placeholder, control(ROW, CONTROL), fallback);
+        if (paint) ui.formLabel(key, label);
         y += ROW;
         return this;
     }
@@ -101,7 +113,12 @@ public final class UiForm {
     /** A dropdown stored as the chosen option's value under {@code key}. */
     public UiForm dropdown(String label, String key, String fallback, List<UiSelectOption> options) {
         label(label, ROW);
-        if (paint) ui.dropdown(key, control(ROW, CONTROL), fallback, options);
+        if (paint) {
+            String value = ui.dropdown(key, control(ROW, CONTROL), fallback, options);
+            String chosen = value;
+            if (options != null) for (var option : options) if (option.value().equals(value)) chosen = option.label();
+            ui.narration(key, UiNarration.of(UiNarration.Role.MENU, label, chosen));
+        }
         y += ROW;
         return this;
     }
@@ -113,6 +130,8 @@ public final class UiForm {
             UiRect area = control(ROW, CONTROL);
             float w = Math.min(area.width(), 132);
             ui.stepper(key, area.right() - w, area.y(), w, minimum, maximum, step, fallback);
+            ui.formLabel(key + ":down", "Decrease " + label);
+            ui.formLabel(key + ":up", "Increase " + label);
         }
         y += ROW;
         return this;
@@ -131,6 +150,7 @@ public final class UiForm {
             float w = Math.min(area.width(), mouseButtons ? 150 : 132);
             ui.keybind(key, area.right() - w, area.y(), w, area.height(), fallbackKey, mouseButtons);
         }
+        if (paint) ui.formLabel(key, label);
         y += ROW;
         return this;
     }
@@ -142,6 +162,11 @@ public final class UiForm {
         if (paint) {
             UiRect area = control(rowHeight, picker);
             ui.colorPicker(key, area.x(), area.y(), area.width(), fallback, opacity);
+            ui.formLabel(key, label);
+            ui.formLabel(key + ":hue", label + " hue");
+            ui.formLabel(key + ":brightness", label + " brightness");
+            ui.formLabel(key + ":saturation", label + " saturation");
+            if (opacity) ui.formLabel(key + ":opacity", label + " opacity");
         }
         y += rowHeight;
         return this;

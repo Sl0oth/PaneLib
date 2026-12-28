@@ -1,5 +1,6 @@
 package dev.pane.ui;
 
+import dev.pane.ui.UiRetainedTexture.PixelRect;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
@@ -68,7 +69,9 @@ public class UiScreen extends Screen {
     private final Map<String, java.util.function.Consumer<UiScreen>> actionHandlers = new HashMap<>();
     private final Map<String, java.util.function.Consumer<UiScreen>> changeHandlers = new HashMap<>();
     private java.nio.file.Path settingsFile;
-    private List<String> settingsKeys = List.of();
+    private Map<String, Object> settingsDefaults = Map.of();
+    private Map<String, Object> savedSettings = Map.of();
+    private UiSettings schema;
     private final UiScreenOptions options;
     private final Map<String, Object> state = new HashMap<>();
     private final Map<String, UiAnimationClock.State> animations = new HashMap<>();
@@ -156,6 +159,7 @@ public class UiScreen extends Screen {
     private String hoveredId;
     private String pressedId;
     private String focusedId;
+    private boolean arrowNavigation;
     /** The modal panel the last page paint showed, or null; while it shows only its controls take input. */
     private UiInteractionState.Modal pageModal;
     private final java.util.ArrayDeque<FocusScope> focusScopes = new java.util.ArrayDeque<>();
@@ -430,22 +434,62 @@ public class UiScreen extends Screen {
     public UiScreen settings(java.nio.file.Path file, Map<String, ?> defaults) {
         Objects.requireNonNull(file, "file");
         UiSettingsFile.requireSupported(Objects.requireNonNull(defaults, "defaults"));
+        return loadSettings(file, defaults, null);
+    }
+
+    /** Loads the form's declared keys, replacing invalid file values with their declared defaults. */
+    public UiScreen bindSettings(java.nio.file.Path file, UiSettings form) {
+        Objects.requireNonNull(file, "file");
+        return loadSettings(file, Objects.requireNonNull(form, "form").defaults(), form);
+    }
+
+    private UiScreen loadSettings(java.nio.file.Path file, Map<String, ?> defaults, UiSettings form) {
         settingsFile = file;
-        settingsKeys = List.copyOf(defaults.keySet());
-        UiSettingsFile.load(file, defaults).forEach(this::setValue);
+        schema = form;
+        settingsDefaults = UiSettingsFile.load(null, defaults);
+        savedSettings = UiSettingsFile.load(file, settingsDefaults);
+        if (form != null) form.repair(savedSettings);
+        savedSettings.forEach(this::setValue);
         return this;
     }
 
+    /** Values of the last load or successful save, by key. */
+    Map<String, Object> savedSettings() { return savedSettings; }
+
+    /** Whether any configured setting differs from its last loaded or successfully saved value. */
+    public boolean settingsChanged() {
+        for (var entry : savedSettings.entrySet()) {
+            Object value = state.get(entry.getKey());
+            if (value instanceof Number a && entry.getValue() instanceof Number b) {
+                if (a.doubleValue() != b.doubleValue()) return true;
+            } else if (!Objects.equals(value, entry.getValue())) return true;
+        }
+        return false;
+    }
+
+    /** Restores the declared defaults to the draft only, like calling setValue on each key. */
+    public void resetSettings() { settingsDefaults.forEach(this::setValue); }
+
+    /** Discards draft edits, restoring the last load or successful save without rereading the file. */
+    public void revertSettings() { savedSettings.forEach(this::setValue); }
+
+    /** First invalid setting in a bound form, such as a partially typed hex colour. */
+    public Optional<String> invalidSetting() {
+        return schema == null ? Optional.empty() : schema.invalidKey(state);
+    }
+
     /**
-     * Writes the current value of every key given to {@link #settings} to its file. Returns false, leaving
-     * the last saved file as it was, when the file cannot be written or no settings file was set.
+     * Writes the configured keys, keeping unrelated properties. Returns false when a bound form
+     * is invalid, there is no settings file, or the file could not be read or written.
      */
     public boolean saveSettings() {
-        if (settingsFile == null) return false;
+        if (settingsFile == null || invalidSetting().isPresent()) return false;
         var values = new LinkedHashMap<String, Object>();
-        for (String key : settingsKeys) values.put(key, state.get(key));
+        for (String key : settingsDefaults.keySet()) values.put(key, state.get(key));
         try {
             UiSettingsFile.save(settingsFile, values, document.title());
+            savedSettings = values;
+            requestFullRepaint();
             return true;
         } catch (java.io.IOException | RuntimeException failed) {
             return false;
@@ -815,10 +859,7 @@ public class UiScreen extends Screen {
 
     /** Repaints what a state key affects: its declared scope, or the page. */
     private void repaintForKey(String key) {
-        UiRect scope = null;
-        int longest = -1;
-        for (var entry : repaintScopes.entrySet())
-            if (key.startsWith(entry.getKey()) && entry.getKey().length() > longest) { scope = entry.getValue(); longest = entry.getKey().length(); }
+        UiRect scope = UiRepaintArea.scope(repaintScopes, key);
         if (scope == null) { markDirty(); return; }
         hoverDirty = true;
         requestPartialRepaint(scope.expandAndClamp(surfaceLayoutWidth, surfaceLayoutHeight, 2));
@@ -1106,7 +1147,10 @@ public class UiScreen extends Screen {
         Set<String> seen = new HashSet<>();
         for (List<UiHitRegion> list : List.of(hitRegions, virtual.hits, toastOverlay.hits()))
             for (UiHitRegion hit : list)
-                if (seen.add(hit.id())) out.add(new Control(hit.id(), narrations.get(hit.id()), new UiRect(hit.x(), hit.y(), hit.width(), hit.height())));
+                if (seen.add(hit.id())) {
+                    UiNarration description = list == virtual.hits ? virtual.rowNarration(hit.id()) : narrations.get(hit.id());
+                    out.add(new Control(hit.id(), description, new UiRect(hit.x(), hit.y(), hit.width(), hit.height())));
+                }
         return List.copyOf(out);
     }
 
@@ -1881,6 +1925,13 @@ public class UiScreen extends Screen {
         if (input != null && handleTextKey(input, event)) return true;
         if (focusScopes.isEmpty() && openDialogId == null && openMenuId == null && pageModal == null && options.keyHandler().keyPressed(this, event)) return true;
         if (input == null && handleSliderKey(event)) return true;
+        if (arrowNavigation && input == null && event.modifiers() == 0 && openMenuId == null && openDialogId == null) {
+            UiDirection direction = UiDirection.arrow(event.key());
+            if (direction != null) {
+                focusDirection(direction);
+                return true;
+            }
+        }
         if (event.key() == GLFW.GLFW_KEY_TAB) return moveFocus((event.modifiers() & GLFW.GLFW_MOD_SHIFT) != 0);
         if (focusedId != null && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER
             || event.key() == GLFW.GLFW_KEY_SPACE)) {
@@ -2314,7 +2365,48 @@ public class UiScreen extends Screen {
         return true;
     }
 
-    private boolean moveFocus(boolean reverse) {
+    /**
+     * Enables spatial arrow navigation for this screen. Off by default. Editing, sliders, menus,
+     * dialogs and custom key handlers keep priority. Tab continues to use paint order.
+     */
+    public UiScreen arrowNavigation(boolean enabled) {
+        arrowNavigation = enabled;
+        return this;
+    }
+
+    /**
+     * Moves to the nearest eligible control in a direction without wrapping. With no focus, starts
+     * at the first control. Call on the client thread, for example from a controller binding.
+     */
+    public boolean focusDirection(UiDirection direction) {
+        Objects.requireNonNull(direction, "direction");
+        if (openMenuId != null || openDialogId != null || capturingKey != null) return false;
+        var candidates = focusTargets();
+        if (candidates.isEmpty()) return false;
+        UiHitRegion origin = null;
+        for (var hit : candidates) if (hit.id().equals(focusedId)) { origin = hit; break; }
+        if (origin == null) return focus(candidates.getFirst().id());
+
+        // Published pointer targets are clipped to visible rows. Look one row further in
+        // the cached atlas so arrow navigation can cross a viewport edge without a wheel.
+        var current = virtual.rowOf(focusedId);
+        if (current != null && direction.vertical()) {
+            var layer = virtual.layers.get(current.listId());
+            int index = current.index() + (direction == UiDirection.UP ? -1 : 1);
+            var next = layer.rows.get(index);
+            if (next != null) {
+                for (var source : layer.rows.get(current.index()).hits) {
+                    if (!source.id().equals(focusedId)) continue;
+                    var target = direction.nearest(source, next.hits, this::focusAllowed);
+                    if (target != null && scrollVirtualItemIntoView(current.listId(), index)) return focus(target.id());
+                }
+            }
+        }
+        var target = direction.nearest(origin, candidates, this::focusAllowed);
+        return target != null && focus(target.id());
+    }
+
+    private List<UiHitRegion> focusTargets() {
         List<UiHitRegion> focusable = new ArrayList<>(hitRegions.size() + virtual.hits.size());
         for (var target : interactions.targets.values()) focusable.add(target.hit());
         for (var hit : hitRegions) if (!interactions.targets.containsKey(hit.id())) focusable.add(hit);
@@ -2322,6 +2414,11 @@ public class UiScreen extends Screen {
         focusable.addAll(virtual.hits);
         focusable.removeIf(hit -> !focusAllowed(hit.id()) || hit.id().equals("dialog-backdrop") || hit.id().equals("dialog-body")
             || (openMenuId != null && !hit.id().startsWith("menu:" + openMenuId + ":")) || pageModal != null && pageModal.surface(hit.id()));
+        return focusable;
+    }
+
+    private boolean moveFocus(boolean reverse) {
+        List<UiHitRegion> focusable = focusTargets();
         if (focusable.isEmpty()) return !focusScopes.isEmpty() || openDialogId != null || pageModal != null;
         int current = -1;
         for (int i = 0; i < focusable.size(); i++) {
@@ -2824,9 +2921,9 @@ public class UiScreen extends Screen {
 
         if (partial) requestedPartial = UiGlassCache.cover(requestedPartial, backdropReads, qualityScale);
         UiRect repaintRegion = partial ? requestedPartial.expandAndClamp(layoutWidth, layoutHeight, 2) : null;
-        PixelRect pixelRegion = partial ? toPixelRect(repaintRegion, qualityScale, pixelWidth, pixelHeight) : null;
+        PixelRect pixelRegion = partial ? PixelRect.of(repaintRegion, qualityScale, qualityScale, pixelWidth, pixelHeight) : null;
         lastDirtyPixels = partial ? pixelRegion.width() * pixelRegion.height() : pixelWidth * pixelHeight;
-        if (partial) clearPixels(pixelRegion);
+        if (partial) surface.clear(pixelRegion);
         else surface.clear();
         Graphics2D graphics = surface.image.createGraphics();
         try {
@@ -2885,7 +2982,7 @@ public class UiScreen extends Screen {
             glassCache.endPaint(!partial);
             canvas.glassCache = null;
             var live = interactions.live;
-            refreshes = List.copyOf(live.refreshes);
+            refreshes = UiRepaintArea.keepEarlier(refreshes, live.refreshes, repaintRegion, now);
             repaintScopes = Map.copyOf(live.scopes);
             inputTypography = Map.copyOf(live.typography);
             var described = new HashMap<>(live.narrations);
@@ -2912,7 +3009,7 @@ public class UiScreen extends Screen {
             rootAnimationIds=animationClock.usedIds();
 
             if (compositeVirtualLists && !nextVirtualLists.isEmpty()) {
-                virtual.reconcile(nextVirtualLists, qualityScale, now);
+                virtual.reconcile(nextVirtualLists, qualityScale, now, partial ? repaintRegion : null);
                 refreshVirtualInteractions();
                 virtual.active = true;
             } else {
@@ -2958,7 +3055,15 @@ public class UiScreen extends Screen {
             nativeOverlayLayers.clear();
             nativeOverlayLayers.putAll(nextNativeOverlayLayers);
             customAnimationsActive = animationClock.active();
-            activeCustomAnimationIds = animationClock.activeIds();
+            Set<String> nowActive = animationClock.activeIds();
+            // An animation that ended during a partial paint elsewhere still owes its area a last frame.
+            if (partial) for (String id : activeCustomAnimationIds) {
+                if (nowActive.contains(id)) continue;
+                UiRect ended = customAnimationBounds.get(id);
+                if (ended == null) requestFullRepaint();
+                else if (!repaintRegion.contains(ended)) requestPartialRepaint(ended.expandAndClamp(layoutWidth, layoutHeight, 2));
+            }
+            activeCustomAnimationIds = nowActive;
             customAnimationBounds = Map.copyOf(nextAnimationBounds);
             pruneAnimations();
         } finally {
@@ -2989,23 +3094,6 @@ public class UiScreen extends Screen {
     private float eventLayoutScale() {
         float scale = computeLayoutScale();
         return scale > 0 ? scale : layoutScale;
-    }
-
-    private static PixelRect toPixelRect(UiRect region, float scale, int width, int height) {
-        int x = Math.max(0, Math.min(width, (int) Math.floor(region.x() * scale)));
-        int y = Math.max(0, Math.min(height, (int) Math.floor(region.y() * scale)));
-        int right = Math.max(x, Math.min(width, (int) Math.ceil(region.right() * scale)));
-        int bottom = Math.max(y, Math.min(height, (int) Math.ceil(region.bottom() * scale)));
-        return new PixelRect(x, y, right - x, bottom - y);
-    }
-
-    private void clearPixels(PixelRect region) {
-        java.util.function.IntConsumer row = y -> {
-            int start = y * surfaceWidth + region.x();
-            Arrays.fill(surface.pixels, start, start + region.width(), 0);
-        };
-        if ((long) region.width() * region.height() >= 1 << 17) UiParallel.forEach(region.height(), r -> row.accept(region.y() + r));
-        else for (int y = region.y(); y < region.bottom(); y++) row.accept(y);
     }
 
     private void drawDialog(UiCanvas canvas, List<UiDialogRequest> candidates, List<UiHitRegion> hits,
@@ -3252,9 +3340,7 @@ public class UiScreen extends Screen {
 
     private void upload(PixelRect region) {
         if (surface == null || region.width() <= 0 || region.height() <= 0) return;
-        // A one-pixel guard on every side is sent again from the raster as it stands; it never
-        // rerasterizes neighbouring content.
-        lastUploadPixelCount = surface.upload(region.x() - 1, region.y() - 1, region.width() + 2, region.height() + 2);
+        lastUploadPixelCount = surface.upload(region);
     }
 
     /**
@@ -3346,10 +3432,6 @@ public class UiScreen extends Screen {
 
     private static double clamp(double value, double min, double max) {
         return Math.max(min, Math.min(max, value));
-    }
-
-    private record PixelRect(int x, int y, int width, int height) {
-        int bottom() { return y + height; }
     }
 
     private void closeSurface() {

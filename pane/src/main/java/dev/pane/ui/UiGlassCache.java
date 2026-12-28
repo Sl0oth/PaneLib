@@ -87,6 +87,11 @@ final class UiGlassCache {
      * one reads grows to all of it, or the lens would sample its own stale output beyond the clip.
      */
     static UiRect cover(UiRect region, java.util.List<Rectangle> backdropReads, float qualityScale) {
+        return cover(region, backdropReads, qualityScale, qualityScale);
+    }
+
+    /** As {@link #cover(UiRect, java.util.List, float)} for a surface whose axes round to slightly different scales. */
+    static UiRect cover(UiRect region, java.util.List<Rectangle> backdropReads, double scaleX, double scaleY) {
         // Each read merges at most once: float unions need not compare as containing what they absorbed.
         boolean[] merged = new boolean[backdropReads.size()];
         for (boolean grew = true; grew; ) {
@@ -94,8 +99,8 @@ final class UiGlassCache {
             for (int i = 0; i < merged.length; i++) {
                 if (merged[i]) continue;
                 Rectangle read = backdropReads.get(i);
-                UiRect bounds = new UiRect(read.x / qualityScale, read.y / qualityScale,
-                    read.width / qualityScale, read.height / qualityScale);
+                UiRect bounds = new UiRect((float) (read.x / scaleX), (float) (read.y / scaleY),
+                    (float) (read.width / scaleX), (float) (read.height / scaleY));
                 if (!region.intersects(bounds)) continue;
                 merged[i] = true;
                 if (!region.contains(bounds)) { region = region.union(bounds); grew = true; }

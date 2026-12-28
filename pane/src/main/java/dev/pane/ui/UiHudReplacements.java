@@ -21,13 +21,19 @@ final class UiHudReplacements {
             if (claims.containsKey(id)) continue;
             Map<Object, BooleanSupplier> owners = new IdentityHashMap<>();
             install.accept(id, original -> (graphics, delta) -> {
-                for (BooleanSupplier claim : owners.values()) if (claim.getAsBoolean()) return;
-                original.extractRenderState(graphics, delta);
+                if (!active(id)) original.extractRenderState(graphics, delta);
             });
             claims.put(id, owners);
         }
         remove(owner);
         for (Identifier id : elements) claims.get(id).put(owner, active);
+    }
+
+    /** Whether any owner's claim on {@code element} is active now. */
+    boolean active(Identifier element) {
+        var owners = claims.get(element);
+        if (owners != null) for (BooleanSupplier claim : owners.values()) if (claim.getAsBoolean()) return true;
+        return false;
     }
 
     void remove(Object owner) { for (var owners : claims.values()) owners.remove(owner); }

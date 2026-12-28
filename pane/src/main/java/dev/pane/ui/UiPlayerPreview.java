@@ -6,7 +6,9 @@ package dev.pane.ui;
  * Height is the unprojected 1.8-block body height as a fraction of the slot, additionally limited
  * by a 1.1-block-wide standing frame. Feet are normalized slot coordinates (0..1).
  * Extreme rotations or anchors can clip against the rectangular slot; these are framing controls,
- * not a promise of pixel-tight bounds. Capes, equipment and animated poses are not rendered.
+ * not a promise of pixel-tight bounds. Worn armor is drawn by passing the stacks to
+ * {@link NativeOverlayContext#playerPreview(String, net.minecraft.world.entity.player.PlayerSkin, UiPlayerPreview, java.util.List)};
+ * capes, held items and animated poses are not rendered.
  */
 public record UiPlayerPreview(float bodyYaw, float headYaw, float headPitch, float cameraPitch,
                               float heightFraction, float feetX, float feetY, boolean followPointer) {

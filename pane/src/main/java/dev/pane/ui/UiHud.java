@@ -18,6 +18,13 @@ import net.minecraft.resources.Identifier;
  * the chat screen has freed the cursor.
  */
 public final class UiHud implements AutoCloseable {
+    /**
+     * Minecraft's debug overlay (the F3 screen: its text columns and the charts drawn with it), for
+     * {@link #replaceVanilla}. Fabric's {@code VanillaHudElements} has no ID for it because the game
+     * draws it outside the HUD, over screens and toasts. Claim it and show your HUD while
+     * {@code Minecraft.getInstance().debugEntries.isOverlayVisible()} to give F3 your own look.
+     */
+    public static final Identifier DEBUG_OVERLAY = Identifier.fromNamespaceAndPath("panelib", "debug_overlay");
     private long minecraftTextureRevision = UiCanvas.minecraftTextureRevision();
     private int width, height;
     private boolean scalesWithGui;
@@ -38,10 +45,13 @@ public final class UiHud implements AutoCloseable {
     private final UiHudPlacementResolver placement = new UiHudPlacementResolver();
     private UiRenderSettings renderSettings = UiRenderSettings.hud(), measuredSettings;
     private UiRasterQuality raster;
-    private boolean enabled = true, visible = true, showOnScreens, dirty = true, animating, presentationAnimating, closed;
+    private boolean enabled = true, visible = true, showOnScreens, animating, presentationAnimating, closed;
     private float motionScale, lastOpacity = -1;
+    private final UiRepaintArea repaints = new UiRepaintArea();
     private Identifier id;
     private UiRetainedTexture surface;
+    /** Pixels glass and blur read in the latest paint. */
+    private List<java.awt.Rectangle> backdropReads = List.of();
     private long frames, paints, uploadedPixels, allocations, lastPaint, lastRasterNanos, lastUploadNanos;
     private long totalRasterNanos, totalUploadNanos, maximumRasterNanos;
     private UiRect lastBounds = new UiRect(0, 0, 0, 0);
@@ -77,11 +87,14 @@ public final class UiHud implements AutoCloseable {
         Registry.huds.put(id, this);
         return this;
     }
-    /** Stores a value the painter reads; a changed value repaints on the next frame. */
+    /**
+     * Stores a value the painter reads. A changed value repaints on the next frame: the whole HUD, or
+     * only the area the painter gave this key with {@link UiContext#repaintScope}.
+     */
     public void setValue(String key, Object value) {
         requireClientThread();
         if (closed) return;
-        if (!Objects.equals(values.put(key, value), value)) dirty = true;
+        if (!Objects.equals(values.put(key, value), value)) repaints.key(key);
     }
     /** The value stored under {@code key} by {@link #setValue} or by a control, or null. */
     public Object value(String key) { return values.get(key); }
@@ -90,16 +103,17 @@ public final class UiHud implements AutoCloseable {
      * Lets the HUD's buttons, toggles, checkboxes, steppers and sliders take the mouse while the chat
      * screen is open, the way players reach HUD widgets in other mods; the HUD stays drawn there.
      * Clicks that land on a control do not reach chat. Text fields, dropdowns and key bindings need a
-     * {@link UiScreen}.
+     * {@link UiScreen}. A chat screen opened through {@link UiChat#replaceScreen} counts as chat.
      */
     public UiHud setInteractive(boolean value) {
-        return setInteractive(value ? screen -> screen instanceof net.minecraft.client.gui.screens.ChatScreen : null);
+        return setInteractive(value ? screen -> screen instanceof net.minecraft.client.gui.screens.ChatScreen
+            || dev.pane.ui.internal.ChatScreenGate.opened(screen) : null);
     }
     /** Takes the mouse on the screens {@code screens} accepts, such as your own overlay screen; null takes none. */
     public UiHud setInteractive(java.util.function.Predicate<net.minecraft.client.gui.screens.Screen> screens) {
         requireClientThread();
         interactiveOn = screens;
-        if (screens == null && input.clear()) dirty = true;
+        if (screens == null && input.clear()) repaints.all();
         return this;
     }
     /** Whether {@link #setInteractive} is on. */
@@ -126,7 +140,7 @@ public final class UiHud implements AutoCloseable {
     private float localY(double guiY) { return (float) ((guiY - lastBounds.y()) * height / Math.max(1e-3F, lastBounds.height())); }
 
     private void handle(UiHudInput.Result result) {
-        if (result.repaint()) dirty = true;
+        if (result.repaint()) repaints.all();
         if (result.changedKey() != null && onChange != null) onChange.accept(result.changedKey(), values.get(result.changedKey()));
         if (result.action() != null) {
             Runnable handler = actionHandlers.get(result.action());
@@ -142,7 +156,7 @@ public final class UiHud implements AutoCloseable {
     }
 
     /** Repaints on the next frame. */
-    public void invalidate() { requireClientThread(); if (!closed) dirty = true; }
+    public void invalidate() { requireClientThread(); if (!closed) repaints.all(); }
     /** Whether the HUD is shown when enabled. */
     public boolean visible() { return visible; }
     /** Shows or hides the HUD without releasing what it replaces. */
@@ -155,7 +169,7 @@ public final class UiHud implements AutoCloseable {
         if (closed || enabled == value) return;
         enabled = value;
         if (!value) { releaseSurface(); animations.clear(); animating = presentationAnimating = false; }
-        dirty = true;
+        repaints.all();
     }
     /**
      * Replace these Fabric HUD elements only while this attached HUD is presented. Calling again
@@ -163,6 +177,7 @@ public final class UiHud implements AutoCloseable {
      * Hide retains claims through its exit fade; disable/close restores immediately. Other active
      * PaneLib owners may still claim the same element. Original callbacks are delegated to, never
      * reinstalled over another mod's later wrapper. Call only from client lifecycle code.
+     * Takes Fabric's {@code VanillaHudElements} IDs and {@link #DEBUG_OVERLAY}.
      */
     public UiHud replaceVanilla(Identifier... elements) {
         requireClientThread();
@@ -204,7 +219,7 @@ public final class UiHud implements AutoCloseable {
             throw new IllegalArgumentException("A HUD must be 1..1024 UI points on each axis");
         if (closed || width == this.width && height == this.height) return;
         this.width = width; this.height = height;
-        dirty = true;
+        repaints.all();
     }
     /** Width in UI points, or GUI pixels when it scales with the GUI. */
     public int width() { return width; }
@@ -219,7 +234,7 @@ public final class UiHud implements AutoCloseable {
     public void setScalesWithGui(boolean value) {
         requireClientThread();
         if (scalesWithGui == value) return;
-        scalesWithGui = value; dirty = true;
+        scalesWithGui = value; repaints.all();
     }
     /** Whether the size and placement are in GUI pixels; see {@link #setScalesWithGui}. */
     public boolean scalesWithGui() { return scalesWithGui; }
@@ -279,7 +294,7 @@ public final class UiHud implements AutoCloseable {
     /** Scales this HUD's animation durations, from 0 (none) to 2. */
     public void setMotionScale(float value) {
         requireClientThread();
-        if (Float.isFinite(value)) { motionScale = Math.max(0, Math.min(2, value)); dirty = true; }
+        if (Float.isFinite(value)) { motionScale = Math.max(0, Math.min(2, value)); repaints.all(); }
     }
     /** Counters and timings since the HUD was created. Diagnostics. */
     public Snapshot snapshot() {
@@ -310,7 +325,7 @@ public final class UiHud implements AutoCloseable {
         long revision = UiCanvas.minecraftTextureRevision();
         if (minecraftTextureRevision != revision) {
             minecraftTextureRevision = revision;
-            dirty = true;
+            repaints.all();
         }
         long now = System.nanoTime();
         frames++;
@@ -329,15 +344,16 @@ public final class UiHud implements AutoCloseable {
         if (surface == null || !surface.matches(pixelWidth, pixelHeight)) {
             releaseSurface();
             surface = new UiRetainedTexture("pane-hud", pixelWidth, pixelHeight);
-            dirty = true; allocations++;
+            repaints.all(); allocations++;
         }
         raster=nextRaster;measuredSettings=renderSettings;
         // The pointer is read once a frame: hover follows it and a held slider follows a drag.
         if (takesInput(client)) handle(input.move(localX(client.mouseHandler.getScaledXPos(client.getWindow())),
             localY(client.mouseHandler.getScaledYPos(client.getWindow())), values));
-        else if (input.clear()) dirty = true;
+        else if (input.clear()) repaints.all();
         // Showing and hiding fades the finished texture on the GPU; only changed content repaints.
-        if (dirty || (animating && now - lastPaint >= UiFrameRate.intervalNanos(renderSettings.maximumFrameRate(), now))) paint(now);
+        repaints.advance(now, lastPaint, UiFrameRate.intervalNanos(renderSettings.maximumFrameRate(), now));
+        if (repaints.pending()) paint(now);
         lastOpacity = opacity;
         float x = Math.max(0, Math.min(graphics.guiWidth() - target.width(), clock.value("\0hud:x", target.x(), 320, UiEasing.SPRING)));
         float y = Math.max(0, Math.min(graphics.guiHeight() - target.height(), clock.value("\0hud:y", target.y(), 320, UiEasing.SPRING)));
@@ -372,38 +388,50 @@ public final class UiHud implements AutoCloseable {
 
     private void paint(long now) {
         long started = System.nanoTime();
-        surface.clear();
         var image = surface.image;
+        double scaleX = image.getWidth() / (double) width, scaleY = image.getHeight() / (double) height;
+        UiRect region = repaints.take(width, height);
+        // Glass reads the pixels around it, so an area that touches some grows to cover what it reads.
+        if (region != null) region = UiGlassCache.cover(region, backdropReads, scaleX, scaleY);
+        var pixels = region == null ? null : UiRetainedTexture.PixelRect.of(region, scaleX, scaleY, image.getWidth(), image.getHeight());
+        if (pixels == null) surface.clear();
+        else surface.clear(pixels);
         var graphics = image.createGraphics();
         var clock = new UiAnimationClock(animations, now, motionScale);
         var nextSlots = new LinkedHashMap<String, NativeBounds>();
         var hits = new ArrayList<UiHitRegion>();
+        var animationBounds = new HashMap<String, UiRect>();
+        var interactions = new UiInteractionState();
         try {
-            graphics.scale(image.getWidth()/(double)width, image.getHeight()/(double)height);
+            if (pixels != null) graphics.clipRect(pixels.x(), pixels.y(), pixels.width(), pixels.height());
+            graphics.scale(scaleX, scaleY);
             UiCanvas canvas = new UiCanvas(graphics, image);
+            canvas.backdropReads = new ArrayList<>();
             var context = new UiContext(canvas, theme, width, height, theme.accent(), new UiRect(0, 0, width, height),
                 input.hovered(), input.pressed(), 1, 1, false, (int) paints, values, hits, nextSlots,
-                new LinkedHashMap<>(), new HashMap<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
-                new UiTextInputState(null, 0, 0), new ArrayList<>(), new ArrayList<>(), clock, 1, null);
+                new LinkedHashMap<>(), animationBounds, new ArrayList<>(), new ArrayList<>(), new ArrayList<>(),
+                new UiTextInputState(null, 0, 0), new ArrayList<>(), new ArrayList<>(), clock, 1, null).withInteractions(interactions);
             painter.paint(context);
+            backdropReads = List.copyOf(canvas.backdropReads);
         } finally { graphics.dispose(); }
         input.painted(hits);
         if(!nativeSlots.equals(nextSlots)) {
             nativeSlots.clear(); nativeSlots.putAll(nextSlots);nativePlacement.clear();
         }
         animating = clock.active();
+        repaints.painted(now, region, interactions.live, animationBounds, clock.activeIds());
         lastRasterNanos = System.nanoTime() - started;
         long uploadStarted = System.nanoTime();
-        surface.upload();
+        uploadedPixels += pixels == null ? surface.upload() : surface.upload(pixels);
         lastUploadNanos = System.nanoTime() - uploadStarted;
         totalRasterNanos += lastRasterNanos; totalUploadNanos += lastUploadNanos;
         maximumRasterNanos = Math.max(maximumRasterNanos, lastRasterNanos);
-        uploadedPixels += surface.pixels.length; paints++; lastPaint = now; dirty = false;
+        paints++; lastPaint = now;
     }
 
     private void worldChanged() {
         input.clear();
-        releaseSurface(); values.clear(); animations.clear(); animating = presentationAnimating = false; dirty = true;
+        releaseSurface(); values.clear(); animations.clear(); animating = presentationAnimating = false; repaints.all();
     }
     private void releaseSurface() {
         if (surface != null) surface.close();
@@ -426,7 +454,11 @@ public final class UiHud implements AutoCloseable {
 
     private static final class Registry {
         static final Map<Identifier, UiHud> huds = new LinkedHashMap<>();
-        static final UiHudReplacements replacements = new UiHudReplacements(HudElementRegistry::replaceElement);
+        static final UiHudReplacements replacements = new UiHudReplacements((element, wrapper) -> {
+            // The debug overlay isn't a Fabric HUD element; PaneLib's own mixin asks the claims instead.
+            if (!DEBUG_OVERLAY.equals(element)) HudElementRegistry.replaceElement(element, wrapper);
+        });
+        static { dev.pane.ui.internal.DebugOverlayGate.install(() -> replacements.active(DEBUG_OVERLAY)); }
         static boolean installed;
         static Object world;
         /** The HUD drawn last is on top, so it is asked first. */

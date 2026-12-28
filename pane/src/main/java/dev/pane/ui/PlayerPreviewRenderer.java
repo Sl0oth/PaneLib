@@ -1,12 +1,16 @@
 package dev.pane.ui;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import java.util.List;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.entity.state.HumanoidRenderState;
 import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -34,7 +38,7 @@ final class PlayerPreviewRenderer {
             Math.clamp(yaw, -90, 90), Math.clamp(pitch, -90, 90));
     }
 
-    static void render(GuiGraphicsExtractor graphics, Frame frame, PlayerSkin skin, UiPlayerPreview options) {
+    static void render(GuiGraphicsExtractor graphics, Frame frame, PlayerSkin skin, UiPlayerPreview options, List<ItemStack> worn) {
         // Explicit standing state: no live entity, entity mutation, world access or animation clock.
         var state = new AvatarRenderState();
         state.entityType = EntityTypes.PLAYER;
@@ -53,10 +57,24 @@ final class PlayerPreviewRenderer {
         state.showLeftPants = state.showRightPants = true;
         state.showCape = false;
         state.rightArmPose = state.leftArmPose = HumanoidModel.ArmPose.EMPTY;
-        // Other fresh-state fields remain neutral: no name, shadow, fire, equipment or movement.
+        for (ItemStack stack : worn) wear(state, stack);
+        // Other fresh-state fields remain neutral: no name, shadow, fire, held items or movement.
         var camera = new Quaternionf().rotateX((float) Math.toRadians(options.cameraPitch()));
         graphics.entity(state, frame.size(), new Vector3f(frame.offsetX(), frame.offsetY(), 0),
             new Quaternionf().rotateZ((float) Math.PI).mul(camera), camera,
             frame.x(), frame.y(), frame.x() + frame.width(), frame.y() + frame.height());
+    }
+
+    /** Puts a stack in the armor slot its equippable component names; anything else is left off. */
+    static void wear(HumanoidRenderState state, ItemStack stack) {
+        var equippable = stack == null || stack.isEmpty() ? null : stack.get(DataComponents.EQUIPPABLE);
+        if (equippable == null) return;
+        switch (equippable.slot()) {
+            case HEAD -> state.headEquipment = stack;
+            case CHEST -> state.chestEquipment = stack;
+            case LEGS -> state.legsEquipment = stack;
+            case FEET -> state.feetEquipment = stack;
+            default -> { }
+        }
     }
 }

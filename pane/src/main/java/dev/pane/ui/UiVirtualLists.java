@@ -53,8 +53,12 @@ final class UiVirtualLists {
         this.rowState = rowState;
     }
 
-    /** Adopts this paint's lists, keeping atlases whose geometry and quality are unchanged. */
-    void reconcile(List<UiVirtualListRequest> requests, float qualityScale, long now) {
+    /**
+     * Adopts this paint's lists, keeping atlases whose geometry and quality are unchanged.
+     * {@code repainted} is the page region this paint redrew, or null for the whole page: a list
+     * outside it, such as a chat log under a blinking status line, keeps its rasterized rows.
+     */
+    void reconcile(List<UiVirtualListRequest> requests, float qualityScale, long now, UiRect repainted) {
         Set<String> retained = new HashSet<>();
         for (UiVirtualListRequest request : requests) {
             retained.add(request.id);
@@ -65,7 +69,7 @@ final class UiVirtualLists {
                 layers.put(request.id, layer);
             } else {
                 layer.request = request;
-                layer.rows.values().forEach(row -> row.dirty = true);
+                if (rowsAffected(repainted, request.viewport)) layer.rows.values().forEach(row -> row.dirty = true);
             }
             layer.currentOffset = Math.max(0, Math.min(request.maxOffset(),
                 offsets.getOrDefault(request.id, 0D)));
@@ -80,6 +84,19 @@ final class UiVirtualLists {
         }
     }
 
+    /** Whether a paint of {@code repainted} (null: the whole page) can have changed rows shown in {@code viewport}. */
+    static boolean rowsAffected(UiRect repainted, UiRect viewport) {
+        return repainted == null || repainted.intersects(viewport);
+    }
+
+    /**
+     * Whether a list can keep its atlas. The item count is not part of it: rows are keyed by index and
+     * the atlas holds only the visible window, so appending to a chat log must not reallocate it.
+     */
+    static boolean sameGeometry(UiVirtualListRequest a, UiVirtualListRequest b) {
+        return Float.compare(a.rowHeight, b.rowHeight) == 0 && Float.compare(a.gap, b.gap) == 0 && a.viewport.equals(b.viewport);
+    }
+
     boolean ensureRows(Layer layer, long now) {
         int pixelWidth = Math.max(1, Math.round(layer.request.viewport.width() * layer.qualityScale));
         int pixelHeight = Math.max(1, Math.round(layer.request.rowHeight * layer.qualityScale));
@@ -89,8 +106,7 @@ final class UiVirtualLists {
         int first = Math.max(0, firstVisible - 4);
         int last = Math.min(layer.request.itemCount, lastVisible + 4);
         boolean changed = false;
-        // Recycle rows that left overscan before admitting new rows. Their BufferedImage, pixel
-        // array, and direct upload buffer are hot-path storage, not per-dataset-item allocations.
+        // A row owns its atlas slot and interaction metadata. Raster work is sequential.
         var iterator = layer.rows.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<Integer, Row> entry = iterator.next();
@@ -105,24 +121,10 @@ final class UiVirtualLists {
                 row = layer.acquire(index);
                 layer.rows.put(index, row);
             }
-            if (row.dirty || row.image == null) {
+            if (row.dirty) {
                 renderRow(layer, row, now);
                 changed = true;
             }
-        }
-        // At the top/bottom only one side of overscan is populated. Warm enough reusable storage
-        // for the largest two-sided window now, before motion begins, so the scroll hot path never
-        // allocates images, pixel arrays, or direct upload buffers.
-        int maximumBuffers = Math.min(layer.request.itemCount,
-            (int) Math.ceil(layer.request.viewport.height() / layer.request.stride()) + 10);
-        int uploadHeight = pixelHeight + ATLAS_GUTTER * 2;
-        int uploadBytes = Math.multiplyExact(Math.multiplyExact(pixelWidth, uploadHeight), Integer.BYTES);
-        while (layer.rows.size() + layer.recycledRows.size() < maximumBuffers) {
-            Row spare = new Row(-1);
-            spare.ensure(pixelWidth, pixelHeight);
-            spare.uploadBuffer(uploadBytes);
-            rowBufferAllocations++;
-            layer.recycledRows.addLast(spare);
         }
         return changed;
     }
@@ -131,11 +133,12 @@ final class UiVirtualLists {
         long started = System.nanoTime();
         int pixelWidth = Math.max(1, Math.round(layer.request.viewport.width() * layer.qualityScale));
         int pixelHeight = Math.max(1, Math.round(layer.request.rowHeight * layer.qualityScale));
-        boolean allocateRowBuffer = row.image == null || row.width != pixelWidth || row.height != pixelHeight;
-        row.ensure(pixelWidth, pixelHeight);
-        if (allocateRowBuffer) rowBufferAllocations++;
-        Arrays.fill(row.pixels, 0);
-        Graphics2D graphics = row.image.createGraphics();
+        // writeToTexture consumes the bytes before returning. Only the GPU atlas needs
+        // every row simultaneously, including overscan. Clear the scratch image even for sparse rows.
+        Scratch scratch = layer.scratch;
+        if (scratch.ensure(pixelWidth, pixelHeight)) rowBufferAllocations++;
+        Arrays.fill(scratch.pixels, 0);
+        Graphics2D graphics = scratch.image.createGraphics();
         List<UiHitRegion> hits = new ArrayList<>();
         Map<String, NativeBounds> nativeRows = new LinkedHashMap<>();
         Map<String, UiRect> nativeOverlayRows = new LinkedHashMap<>();
@@ -150,7 +153,7 @@ final class UiVirtualLists {
             graphics.scale(layer.qualityScale, layer.qualityScale);
             float rowY = layer.request.viewport.y() + row.index * layer.request.stride();
             graphics.translate(-layer.request.viewport.x(), -rowY);
-            UiCanvas canvas = new UiCanvas(graphics, row.image);
+            UiCanvas canvas = new UiCanvas(graphics, scratch.image);
             UiVirtualListRequest.DynamicState dynamic = rowState.at(now);
             UiAnimationClock rowClock = dynamic.animationClock();
             layer.request.paintRow(canvas, row.index, dynamic,
@@ -166,15 +169,15 @@ final class UiVirtualLists {
         // neighboring row slot and producing a crawling separator or text ghost.
         int uploadHeight = pixelHeight + ATLAS_GUTTER * 2;
         int bytes = Math.multiplyExact(Math.multiplyExact(pixelWidth, uploadHeight), Integer.BYTES);
-        ByteBuffer upload = row.uploadBuffer(bytes);
+        ByteBuffer upload = scratch.uploadBuffer(bytes);
         int nonTransparent = 0;
-        for (int x = 0; x < pixelWidth; x++) upload.putInt(UiPixelTransfer.swapRedBlue(row.pixels[x]));
-        for (int argb : row.pixels) {
+        for (int x = 0; x < pixelWidth; x++) upload.putInt(UiPixelTransfer.swapRedBlue(scratch.pixels[x]));
+        for (int argb : scratch.pixels) {
             if ((argb >>> 24) != 0) nonTransparent++;
             upload.putInt(UiPixelTransfer.swapRedBlue(argb));
         }
         int lastScanline = (pixelHeight - 1) * pixelWidth;
-        for (int x = 0; x < pixelWidth; x++) upload.putInt(UiPixelTransfer.swapRedBlue(row.pixels[lastScanline + x]));
+        for (int x = 0; x < pixelWidth; x++) upload.putInt(UiPixelTransfer.swapRedBlue(scratch.pixels[lastScanline + x]));
         upload.flip();
         row.atlasSlot = Math.floorMod(row.index, layer.atlasRows);
         RenderSystem.getDevice().createCommandEncoder().writeToTexture(
@@ -319,6 +322,8 @@ final class UiVirtualLists {
         UiNarration own = row.narrations.get(controlId);
         String label = own == null ? "" : own.label();
         if (label.isEmpty()) for (UiTooltip tooltip : row.tooltips) if (controlId.equals(tooltip.id())) { label = tooltip.text(); break; }
+        if (own != null && own.role() == UiNarration.Role.LIST_ROW && own.position() > 0 && own.count() > 0)
+            return new UiNarration(own.role(), label, own.state(), own.position(), own.count());
         return new UiNarration(UiNarration.Role.LIST_ROW, label, own == null ? null : own.state(), key.index() + 1, layer.request.itemCount);
     }
 
@@ -354,6 +359,7 @@ final class UiVirtualLists {
         UiVirtualListRequest request;
         final float qualityScale;
         final Map<Integer, Row> rows = new LinkedHashMap<>();
+        final Scratch scratch = new Scratch();
         final ArrayDeque<Row> recycledRows = new ArrayDeque<>();
         DynamicTexture atlas;
         GpuSampler sampler;
@@ -375,16 +381,13 @@ final class UiVirtualLists {
         }
 
         boolean matches(UiVirtualListRequest next, float nextQualityScale) {
-            return request.itemCount == next.itemCount
-                && Float.compare(request.rowHeight, next.rowHeight) == 0
-                && Float.compare(request.gap, next.gap) == 0
-                && request.viewport.equals(next.viewport)
-                && Float.compare(qualityScale, nextQualityScale) == 0;
+            return sameGeometry(request, next) && Float.compare(qualityScale, nextQualityScale) == 0;
         }
 
         void ensureAtlas(int pixelWidth, int pixelRowHeight) {
+            // Four rows on each side plus space for fractional scroll and rounding.
             int capacity = Math.max(1, Math.min(request.itemCount,
-                (int) Math.ceil(request.viewport.height() / request.stride()) + 18));
+                (int) Math.ceil(request.viewport.height() / request.stride()) + 10));
             if (atlas != null && atlasWidth == pixelWidth && atlasRowHeight == pixelRowHeight
                 && atlasRows == capacity) return;
             if (atlas != null) atlas.close();
@@ -412,9 +415,8 @@ final class UiVirtualLists {
         }
 
         @Override public void close() {
-            rows.values().forEach(Row::close);
+            scratch.close();
             rows.clear();
-            recycledRows.forEach(Row::close);
             recycledRows.clear();
             if (atlas != null) atlas.close();
             atlas = null;
@@ -422,13 +424,8 @@ final class UiVirtualLists {
         }
     }
 
-    static final class Row implements AutoCloseable {
+    static final class Row {
         int index;
-        BufferedImage image;
-        int[] pixels;
-        ByteBuffer uploadBuffer;
-        int width;
-        int height;
         int atlasSlot;
         boolean dirty = true;
         boolean customAnimating;
@@ -454,6 +451,8 @@ final class UiVirtualLists {
         }
 
         void clearInteractions() {
+            narrations = Map.of();
+            animationIds = Set.of();
             buttons = Map.of();
             hits = List.of();
             nativeBounds = Map.of();
@@ -464,13 +463,22 @@ final class UiVirtualLists {
             dialogs = List.of();
         }
 
-        void ensure(int width, int height) {
-            if (image != null && this.width == width && this.height == height) return;
+    }
+
+    static final class Scratch implements AutoCloseable {
+        BufferedImage image;
+        int[] pixels;
+        ByteBuffer uploadBuffer;
+        int width, height;
+
+        boolean ensure(int width, int height) {
+            if (image != null && this.width == width && this.height == height) return false;
             close();
             image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
             pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
             this.width = width;
             this.height = height;
+            return true;
         }
 
         ByteBuffer uploadBuffer(int bytes) {
@@ -541,8 +549,10 @@ final class UiVirtualLists {
                 }
                 rowDialogs.addAll(row.dialogs);
                 double nativeShift = shiftY * layer.request.nativeScale;
-                row.nativeBounds.forEach((id, bounds) -> nativeBounds.put(id,
-                    new NativeBounds(bounds.x(), bounds.y() + nativeShift, bounds.width(), bounds.height())));
+                row.nativeBounds.forEach((id, bounds) -> {
+                    var moved = new NativeBounds(bounds.x(), bounds.y() + nativeShift, bounds.width(), bounds.height());
+                    if (nativeInside(moved, clip, layer.request.nativeScale)) nativeBounds.put(id, moved);
+                });
                 row.nativeOverlayLayers.forEach((id, bounds) -> nativeOverlayLayers.put(id, bounds.translate(0, shiftY)));
             }
         }
@@ -554,6 +564,16 @@ final class UiVirtualLists {
         menus = List.copyOf(rowMenus);
         dialogs = List.copyOf(rowDialogs);
         return tooltipsChanged;
+    }
+
+    /**
+     * Minecraft's renderer can't clip an item or entity, so as with {@link UiContext#nativeSlot} in a
+     * scroll viewport, a slot in a row that is not wholly inside the list (overscan rows, or one
+     * scrolled half out) is hidden rather than drawn over whatever lies beyond the list.
+     */
+    static boolean nativeInside(NativeBounds bounds, UiRect clip, double nativeScale) {
+        double top = bounds.y() / nativeScale, bottom = (bounds.y() + bounds.height()) / nativeScale;
+        return top >= clip.y() - .01 && bottom <= clip.bottom() + .01;
     }
 
     void clearInteractions() {

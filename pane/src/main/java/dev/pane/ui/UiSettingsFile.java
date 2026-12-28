@@ -58,15 +58,27 @@ final class UiSettingsFile {
     /** Writes {@code values} beside the old file and swaps it in, so a failed save keeps the last good one. */
     static void save(Path file, Map<String, ?> values, String comment) throws IOException {
         var output = new Properties();
-        for (var entry : values.entrySet()) if (entry.getValue() != null) output.setProperty(entry.getKey(), String.valueOf(entry.getValue()));
+        // A screen may manage just one section of a shared properties file. Refuse to
+        // overwrite an unreadable file: merging its other settings would be impossible.
+        if (Files.exists(file)) {
+            try (InputStream in = Files.newInputStream(file)) { output.load(in); }
+        }
+        for (var entry : values.entrySet()) {
+            if (entry.getValue() == null) output.remove(entry.getKey());
+            else output.setProperty(entry.getKey(), String.valueOf(entry.getValue()));
+        }
         Path folder = file.toAbsolutePath().getParent();
-        if (folder != null) Files.createDirectories(folder);
-        Path draft = file.resolveSibling(file.getFileName() + ".tmp");
-        try (OutputStream out = Files.newOutputStream(draft)) { output.store(out, comment); }
+        Files.createDirectories(folder);
+        Path draft = Files.createTempFile(folder, ".panelib-", ".tmp");
         try {
-            Files.move(draft, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
-            Files.move(draft, file, StandardCopyOption.REPLACE_EXISTING);
+            try (OutputStream out = Files.newOutputStream(draft)) { output.store(out, comment); }
+            try {
+                Files.move(draft, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                Files.move(draft, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(draft);
         }
     }
 }
