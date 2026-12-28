@@ -10,6 +10,9 @@ JAR matched exactly, and both completed their Minecraft smoke checks on macOS AR
 caches were reused; fresh endpoint downloads were checked separately. See the
 [installation guide](installation.md).
 
+**`1.0.0-beta.6` was added on December 28, 2026.** Its [release](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.6)
+Maven ZIP is appended to the catalog after `1.0.0-beta.4`; beta.5 was never published. All six versions stay available.
+
 **`1.0.0-beta.4` was added on November 16, 2026.** Its [release](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.4)
 Maven ZIP is appended to the catalog after `1.0.0-beta.3`; all five versions stay available.
 

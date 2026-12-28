@@ -1,12 +1,13 @@
 # PaneLib source status — December 28, 2026
 
-PaneLib `1.0.0-beta.6` is prepared as a release candidate and is not published yet. It renames what was confusing,
-builds a settings screen from one declaration, repaints only the changed part of a HUD, and can replace
-Minecraft's chat screen and F3 overlay. It includes everything prepared as beta.5, which was never published.
-It ran on macOS ARM64 and on the Windows 11 desktop ([platform testing](platform-testing.md)).
+PaneLib [`1.0.0-beta.6`](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.6) is the latest beta, published on
+GitHub Releases on December 28, 2026, and on the [anonymous Maven repository](public-maven.md). It renames what was
+confusing, builds a settings screen from one declaration, repaints only the changed part of a HUD, and can replace
+Minecraft's chat screen and F3 overlay. It includes everything prepared as beta.5, which was never published. It ran on
+macOS ARM64 and on the Windows 11 desktop ([platform testing](platform-testing.md)).
 
 [`1.0.0-beta.4`](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.4), published on November 16,
-2026, is the latest published beta and remains available unchanged.
+2026, remains available unchanged.
 
 [`1.0.0-beta.3`](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.3), published on October 28,
 2026, remains available unchanged.

@@ -30,6 +30,12 @@
       "url": "https://github.com/Sl0oth/PaneLib/releases/download/v1.0.0-beta.4/panelib-1.0.0-beta.4-maven.zip",
       "sha256": "ca1f4d71d98e9f75c56f55d711fde7ad512a071ff55606bf30f860162c11b65f",
       "size": 5390725
+    },
+    {
+      "version": "1.0.0-beta.6",
+      "url": "https://github.com/Sl0oth/PaneLib/releases/download/v1.0.0-beta.6/panelib-1.0.0-beta.6-maven.zip",
+      "sha256": "0196239bbca25fdf3b52d581adda5b6462b1ca9e5aac813103891925c55ef95e",
+      "size": 5556067
     }
   ]
 }
