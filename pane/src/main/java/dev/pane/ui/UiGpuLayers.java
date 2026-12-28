@@ -75,11 +75,6 @@ final class UiGpuLayers {
 
     boolean isEmpty() { return layers.isEmpty(); }
 
-    boolean animating(long now) {
-        for (Layer layer : layers.values()) if (now < layer.end) return true;
-        return false;
-    }
-
     /**
      * Adopts one paint's requests: rasterizes changed content, retargets motion, drops absent ids.
      * Returns where each dropped layer was shown, since the page beneath must now hold that content.

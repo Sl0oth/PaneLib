@@ -17,15 +17,6 @@ java {
     withJavadocJar()
 }
 
-sourceSets {
-    main {
-        java {
-            // Preserved for a future optional browser add-on, not part of the native artifact.
-            exclude 'dev/pane/mcef/**'
-        }
-    }
-}
-
 dependencies {
     testImplementation platform('org.junit:junit-bom:5.12.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -74,7 +65,7 @@ tasks.register('verifyPaneArtifact') {
         def entries = zipTree(artifact).matching { include '**/*' }.files.collect {
             it.path.replace('\\', '/')
         }
-        def forbidden = entries.findAll { it.contains('/dev/pane/demo/') || it.contains('/dev/pane/mcef/') }
+        def forbidden = entries.findAll { it.contains('/dev/pane/demo/') }
         if (!forbidden.isEmpty()) throw new GradleException("Pane artifact contains excluded classes: ${forbidden}")
         if (!zipTree(artifact).matching { include 'LICENSE' }.files) {
             throw new GradleException('Pane artifact is missing its license notice')

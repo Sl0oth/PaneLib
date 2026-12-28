@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Lighter on the CPU and memory: drawing uses at most six cores instead of all but one, leaving the rest to
+  Minecraft, and glass, blur and shadow results kept between paints take at most 48 MB instead of 96, dropping
+  the longest unused first. Neither slowed down the PaneOS or page benchmarks.
+- Removed the old MCEF browser prototype from the source. It was never part of the library JAR.
 - HUDs repaint only what changed, the way screens do. `ui.repaintScope("hp", bounds)` in a HUD's painter
   makes `hud.setValue("hp", ...)` repaint and upload just that area, and `animate`/`sequence` with bounds
   repaint only those bounds. HUDs that declare neither work as before.

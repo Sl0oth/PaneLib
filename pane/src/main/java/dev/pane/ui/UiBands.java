@@ -27,7 +27,7 @@ final class UiBands {
     /** Image strips need no clip of their own, so smaller batches already pay off. */
     static final int MIN_IMAGE_PIXELS = 1 << 15;
     private static final int MIN_ROWS = 24;
-    private static final int WORKERS = Math.min(8, Runtime.getRuntime().availableProcessors());
+    private static final int WORKERS = UiParallel.THREADS + 1;
     /**
      * Raster shortcuts that must leave exactly the pixels of the plain Java2D path: banding here and
      * copying opaque caches. {@code -Dpane.ui.plainRaster=true} turns them off to compare or diagnose.

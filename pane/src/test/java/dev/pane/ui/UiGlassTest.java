@@ -114,6 +114,18 @@ class UiGlassTest {
     }
 
     @Test
+    void aFullCacheDropsTheLongestUnusedFirst() {
+        var cache = new UiGlassCache();
+        var quarter = new BufferedImage(2048, (int) (UiGlassCache.MAX_PIXELS / 4 / 2048), BufferedImage.TYPE_INT_ARGB);
+        for (String key : List.of("a", "b", "c", "d")) cache.store(key, 1, quarter);
+        assertNotNull(cache.find("a", 1), "exactly full keeps everything");
+        cache.touch("b");
+        cache.store("e", 1, quarter);
+        assertNull(cache.find("c", 1), "the longest unused goes first");
+        for (String key : List.of("a", "b", "d", "e")) assertNotNull(cache.find(key, 1), key + " stays");
+    }
+
+    @Test
     void cacheForgetsLensesAFullPaintNoLongerDraws() {
         var cache = new UiGlassCache();
         var image = stripes();

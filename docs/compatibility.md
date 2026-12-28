@@ -22,7 +22,6 @@ The public API is every `public` type and member in `dev.pane.ui`. These are not
 
 - `dev.pane.ui.internal` and `dev.pane.mixin`, public only because Minecraft's loader must see
   them; the Javadoc lists them, each marked **Internal**;
-- `dev.pane.mcef`, which is not built into the library at all;
 - package-private types and members.
 
 ## What stays compatible within 1.x

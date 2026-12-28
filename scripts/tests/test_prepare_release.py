@@ -41,7 +41,6 @@ class ReleaseFixture(unittest.TestCase):
         self.put('docs/release-notes.md', '# PaneLib {{version}}\nLocal candidate, not published.\n')
         source = b'package dev.pane.ui;\npublic class UiScreen {}\n'
         self.put('pane/src/main/java/dev/pane/ui/UiScreen.java', source)
-        self.put('pane/src/main/java/dev/pane/mcef/Excluded.java', b'ignored browser prototype')
         self.meta = {'schemaVersion': 1, 'id': 'panelib', 'version': '${version}', 'license': 'MIT',
                      'environment': 'client', 'depends': {'java': '>=25', 'minecraft': '~26.2',
                          'fabricloader': '>=0.19.3', 'fabric-api': '*'}}

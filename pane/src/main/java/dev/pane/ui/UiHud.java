@@ -54,6 +54,7 @@ public final class UiHud implements AutoCloseable {
     private List<java.awt.Rectangle> backdropReads = List.of();
     private long frames, paints, uploadedPixels, allocations, lastPaint, lastRasterNanos, lastUploadNanos;
     private long totalRasterNanos, totalUploadNanos, maximumRasterNanos;
+    /** Where the HUD was last drawn, in GUI pixels; empty before its first frame. */
     private UiRect lastBounds = new UiRect(0, 0, 0, 0);
     private java.util.function.Predicate<net.minecraft.client.gui.screens.Screen> interactiveOn;
     private final UiHudInput input = new UiHudInput();
@@ -258,8 +259,6 @@ public final class UiHud implements AutoCloseable {
     boolean showsOnScreens() { return showOnScreens; }
     float motionScale() { return motionScale; }
     void moved(UiHudPlacement placement) { if (onMoved != null) onMoved.accept(placement); }
-    /** Where the HUD was last drawn, in GUI pixels; empty before its first frame. */
-    UiRect lastBounds() { return lastBounds; }
     /** GUI pixels per placement unit: 1 when it scales with the GUI, else the GUI pixels in one point. */
     static float unitsPerGui(Minecraft client, boolean scalesWithGui) {
         if (scalesWithGui) return 1;

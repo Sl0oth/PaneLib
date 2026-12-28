@@ -12,8 +12,11 @@ import java.util.function.IntConsumer;
  * They are daemons, so they never hold the game open.
  */
 final class UiParallel {
-    /** Worker threads besides the caller, which always does a share itself. */
-    static final int THREADS = Math.max(0, Runtime.getRuntime().availableProcessors() - 1);
+    /**
+     * Worker threads besides the caller, which always does a share itself. Drawing gains little past
+     * a few cores, and the rest belong to Minecraft's chunk building.
+     */
+    static final int THREADS = Math.clamp(Runtime.getRuntime().availableProcessors() - 1, 0, 5);
     private static final ForkJoinPool POOL = THREADS == 0 ? null : new ForkJoinPool(THREADS, pool -> {
         var thread = new ForkJoinWorkerThread(pool) { };
         thread.setName("PaneLib raster " + thread.getPoolIndex());

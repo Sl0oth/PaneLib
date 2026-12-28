@@ -167,7 +167,7 @@ UPLOAD_ROLES = ('runtime', 'demo', 'maven-repository')
 def validate_library(archives, version, license_data):
     for role, entries in archives.items():
         require(entries.get('LICENSE') == license_data, f'{role} license mismatch.')
-        require(not any(name.startswith(('dev/pane/demo/', 'dev/pane/mcef/')) for name in entries),
+        require(not any(name.startswith('dev/pane/demo/') for name in entries),
                 f'Excluded package in {role}.')
     common = {'META-INF/MANIFEST.MF', 'LICENSE', 'fabric.mod.json', 'panelib.mixins.json'}
     for role, suffix in (('runtime', '.class'), ('sources', '.java')):
@@ -205,7 +205,6 @@ def validate_demo(entries, version, license_data, runtime):
         require(name in ('META-INF/MANIFEST.MF', 'LICENSE', 'fabric.mod.json')
                 or (name.startswith('dev/pane/') and name.endswith('.class'))
                 or name.startswith('assets/pane_demo/'), f'Unexpected demo content: {name}')
-        require(not name.startswith('dev/pane/mcef/'), f'Excluded package in demo: {name}')
         require(name not in runtime or name in ('META-INF/MANIFEST.MF', 'LICENSE', 'fabric.mod.json'),
                 f'Demo bundles a library class: {name}')
 
@@ -220,8 +219,7 @@ def check_exact(actual, expected, label, ignored=()):
 
 def verify_build_inputs(root, config, archives, paths):
     version = config['version']
-    java = {key: value for key, value in tree_files(root / 'pane/src/main/java').items()
-            if not key.startswith('dev/pane/mcef/')}
+    java = tree_files(root / 'pane/src/main/java')
     require(all(key.endswith('.java') and key.startswith(('dev/pane/ui/', 'dev/pane/mixin/')) for key in java),
             'Unexpected source package/file; review the release allowlist.')
     resources = tree_files(root / 'pane/src/main/resources')

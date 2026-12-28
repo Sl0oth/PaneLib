@@ -2,8 +2,8 @@ package dev.pane.ui;
 
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -13,7 +13,8 @@ import java.util.Set;
  * leaves the dock's backdrop alone does not recompute the dock.
  */
 final class UiGlassCache {
-    private static final long MAX_PIXELS = 24L << 20;
+    /** 48 MB. A busy glass desktop at 3024x1890 paints as fast with this as with twice the room. */
+    static final long MAX_PIXELS = 12L << 20;
     record Key(Rectangle area, Rectangle source, double centerX, double centerY, double halfW, double halfH,
                double corner, UiGlass glass) {
         Key { area = new Rectangle(area); source = new Rectangle(source); }
@@ -32,7 +33,8 @@ final class UiGlassCache {
                      double centerX, double centerY, double innerW, double innerH, double corner, long ramp) {
         ShadowKey { band = new Rectangle(band); }
     }
-    private final Map<Object, Entry> entries = new HashMap<>();
+    /** Least recently used first, so a full cache drops what no recent paint drew. */
+    private final Map<Object, Entry> entries = new LinkedHashMap<>(16, .75F, true);
     /** Backdrop pixels of the latest read, reused so each paint does not allocate them again. */
     private int[] scratch = new int[0];
     /** Distance-shadow mask kept between paints. */
@@ -47,6 +49,8 @@ final class UiGlassCache {
     private long pixels;
     long hits, misses;
 
+    private static long size(Entry entry) { return (long) entry.image.getWidth() * entry.image.getHeight(); }
+
     BufferedImage find(Object key, long hash) {
         used.add(key);
         Entry entry = entries.get(key);
@@ -55,25 +59,24 @@ final class UiGlassCache {
         return null;
     }
 
-    /** Keeps an entry through the next full paint without looking it up. */
-    void touch(Object key) { used.add(key); }
+    /** Keeps an entry through the next full paint, and in use, without reading it. */
+    void touch(Object key) { used.add(key); entries.get(key); }
 
     void store(Object key, long hash, BufferedImage image) {
         long size = (long) image.getWidth() * image.getHeight();
         if (size > MAX_PIXELS) return;
         Entry previous = entries.put(key, new Entry(hash, image));
-        if (previous != null) pixels -= (long) previous.image.getWidth() * previous.image.getHeight();
+        if (previous != null) pixels -= size(previous);
         pixels += size;
-        if (pixels > MAX_PIXELS) { entries.clear(); entries.put(key, new Entry(hash, image)); pixels = size; }
+        for (var oldest = entries.values().iterator(); pixels > MAX_PIXELS; oldest.remove()) pixels -= size(oldest.next());
     }
 
     /** After a full paint, forgets lenses that paint no longer drew. Partial paints skip clipped glass, so they keep all. */
     void endPaint(boolean full) {
         if (full) {
-            entries.keySet().removeIf(key -> {
-                if (used.contains(key)) return false;
-                Entry entry = entries.get(key);
-                pixels -= (long) entry.image.getWidth() * entry.image.getHeight();
+            entries.entrySet().removeIf(entry -> {
+                if (used.contains(entry.getKey())) return false;
+                pixels -= size(entry.getValue());
                 return true;
             });
         }

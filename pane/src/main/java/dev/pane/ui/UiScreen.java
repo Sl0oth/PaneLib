@@ -1041,9 +1041,6 @@ public class UiScreen extends Screen {
         return parts;
     }
 
-    /** What the narrator says about control {@code id}: its own description, with a tooltip as the label of a control that has no words. */
-    Optional<UiNarration> narrationOf(String id) { return Optional.ofNullable(narration(id)); }
-
     private UiNarration narration(String id) {
         if (id == null) return null;
         UiNarration row = virtual.rowNarration(id);
