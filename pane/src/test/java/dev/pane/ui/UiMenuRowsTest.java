@@ -60,7 +60,7 @@ class UiMenuRowsTest {
                 null, null, 1, 1, false, 0, new HashMap<>(), new ArrayList<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new HashMap<>(),
                 new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new UiTextInputState(null, 0, 0), menus, new ArrayList<>(),
                 null, 1, null).withInteractions(new UiInteractionState());
-            ui.hit("desk", "none", 0, 0, 400, 300);
+            ui.clickArea("desk", "none", 0, 0, 400, 300);
             ui.contextMenu("desk", List.of(new UiMenuItem("new", "New Folder", "new")), UiMenuStyle.defaults());
             ui.contextMenu("missing", List.of(new UiMenuItem("x", "X", "x")), UiMenuStyle.defaults());
         } finally { graphics.dispose(); }

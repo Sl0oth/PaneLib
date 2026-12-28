@@ -28,7 +28,7 @@ final class EditorAuditTest {
                         ui.scroll("parent",new UiRect(20,20,300,180),600,inside ->
                             inside.textArea("area","text","",30,30,260,110,"Line of text 😀\n".repeat(80),10000));
                         if(!hidePlain)ui.textField("plain","plain","",30,250,260,"abcdef",100);
-                        ui.virtualList("rows",new UiRect(350,20,260,150),10,120,4,(row,item)->
+                        ui.list("rows",new UiRect(350,20,260,150),10,120,4,(row,item)->
                             row.textArea("row-"+item.index(),"row-text-"+item.index(),"",item.bounds().x()+5,item.bounds().y()+5,
                                 240,100,"Virtual editor line\n".repeat(50),10000));
                     })).build());
@@ -97,7 +97,7 @@ final class EditorAuditTest {
                 net.minecraft.client.Screenshot.grab(client.gameDirectory,"audit-editor-viewport.png",client.gameRenderer.mainRenderTarget(),1,m->{});
                 check(screen.editorScrollSnapshot("row-0").orElseThrow().offset()>0,"virtual row textarea keeps independent wheel position");
                 check(screen.scrollSnapshot("rows").orElseThrow().offset()==0,"virtual editor wheel leaves list stationary");
-                browsed=screen.editorScrollSnapshot("row-0").orElseThrow().offset();screen.invalidateVirtualItem("rows",0);
+                browsed=screen.editorScrollSnapshot("row-0").orElseThrow().offset();screen.invalidateItem("rows",0);
             }
             if(tick==70) {
                 check(screen.editorScrollSnapshot("row-0").orElseThrow().offset()==browsed,"virtual row reraster preserves browsing state");

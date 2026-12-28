@@ -17,7 +17,7 @@ UiScreenOptions options = UiScreenOptions.builder()
     .backdrop(UiBackdrop.PARENT_BACKGROUND)
     .build();
 
-UiScreen screen = new UiScreen(document, overlays, (UiEventHandler) event -> {
+UiScreen screen = UiScreen.create(document, overlays, (owner, event) -> {
     handleEvent(event);
 }, options);
 
@@ -93,16 +93,16 @@ Minecraft's default screen navigation:
 .onKey((screen, key) -> {
     if (key.key() == GLFW.GLFW_KEY_DOWN) {
         selectNextServer();
-        screen.scrollVirtualItemIntoView("servers", selectedIndex);
-        screen.invalidateVirtualItem("servers", previousIndex);
-        screen.invalidateVirtualItem("servers", selectedIndex);
+        screen.scrollToItem("servers", selectedIndex);
+        screen.invalidateItem("servers", previousIndex);
+        screen.invalidateItem("servers", selectedIndex);
         return true;
     }
     if (key.key() == GLFW.GLFW_KEY_UP) {
         selectPreviousServer();
-        screen.scrollVirtualItemIntoView("servers", selectedIndex);
-        screen.invalidateVirtualItem("servers", previousIndex);
-        screen.invalidateVirtualItem("servers", selectedIndex);
+        screen.scrollToItem("servers", selectedIndex);
+        screen.invalidateItem("servers", previousIndex);
+        screen.invalidateItem("servers", selectedIndex);
         return true;
     }
     return false;

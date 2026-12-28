@@ -44,7 +44,7 @@ class UiScopedRepaintTest {
     @Test
     void transitionPaintsSettledGroupsNormallyAndPresentsChanges() {
         var calls = new ArrayList<Boolean>();
-        Consumer<UiContext> panel = ui -> { calls.add(true); ui.hit("panel:button", "go", 10, 10, 40, 20); };
+        Consumer<UiContext> panel = ui -> { calls.add(true); ui.clickArea("panel:button", "go", 10, 10, 40, 20); };
         // Half opacity: without a GPU compositor the group is presented at its target, and a transparent target paints nothing.
         UiTransform hidden = new UiTransform(0, -10, .9F, .9F, 0, .5F);
         paint(ui -> ui.gpuTransition("panel", new UiRect(0, 0, 100, 100), 1, true, hidden, 200, UiEasing.EASE_OUT, panel));

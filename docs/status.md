@@ -1,10 +1,9 @@
-# PaneLib source status — November 16, 2026
+# PaneLib source status — December 28, 2026
 
-PaneLib `1.0.0-beta.5` is prepared as a release candidate and is not published yet. It lets every built-in
-control take any shape and look in one call, and adds turned-off states, progress rings, a spinner, styled
-badges, a modal panel and a search field. It ran on macOS ARM64, on the Windows 11 desktop and, for the first
-time in a real game on Linux, on a Raspberry Pi 5 ([platform testing](platform-testing.md)). A move between
-two monitors was run on Windows with both at 100% scale; monitors with different scaling are still untried.
+PaneLib `1.0.0-beta.6` is prepared as a release candidate and is not published yet. It renames what was confusing,
+builds a settings screen from one declaration, repaints only the changed part of a HUD, and can replace
+Minecraft's chat screen and F3 overlay. It includes everything prepared as beta.5, which was never published.
+It ran on macOS ARM64 and on the Windows 11 desktop ([platform testing](platform-testing.md)).
 
 [`1.0.0-beta.4`](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.4), published on November 16,
 2026, is the latest published beta and remains available unchanged.

@@ -70,7 +70,7 @@ final class DemoPerformanceTest {
 
         Probe(int[] callbacks) {
             super(GmailShowcase.createScreen(null).document(), NativeOverlayRenderer.NONE,
-                UiEventListener.NONE, UiScreenOptions.builder()
+                null, UiScreenOptions.builder()
                     .performanceDiagnostics(sample -> callbacks[0]++).build());
             this.callbacks = callbacks;
         }
@@ -86,18 +86,18 @@ final class DemoPerformanceTest {
             if (previousFrame != 0) frames.add(start - previousFrame);
             previousFrame = start;
             if (paintCount() != before) {
-                var sample = performanceSnapshot();
+                var sample = diagnostics().performanceSnapshot();
                 paints++;
                 raster += sample.lastRasterNanos();
                 upload += sample.lastUploadNanos();
-                pixels += lastUploadPixelCount();
+                pixels += diagnostics().lastUploadPixelCount();
             }
         }
 
         void reset() {
             frames.clear(); extracts.clear(); previousFrame = 0;
             measurementStart = System.nanoTime();
-            toastPixels = toastUploadPixels();
+            toastPixels = diagnostics().toastUploadPixels();
             paints = callbacks[0] = 0; raster = upload = pixels = 0;
         }
 
@@ -108,10 +108,10 @@ final class DemoPerformanceTest {
             if (name.startsWith("forced")) check(paints >= 10, "forced invalidation painted");
             long callbackLimit = (System.nanoTime() - measurementStart) / 250_000_000L + 2;
             check(callbacks[0] <= callbackLimit, name + " diagnostics bounded");
-            var sample = performanceSnapshot();
+            var sample = diagnostics().performanceSnapshot();
             System.out.printf(Locale.ROOT,
                 "[PanePerf] %s surfacePixels=%d frames=%d paints=%d callbacks=%d uploadPixels=%d toastUploadPixels=%d rasterMs=%.3f uploadMs=%.3f extractP95Ms=%.3f extractP99Ms=%.3f frameP95Ms=%.3f frameP99Ms=%.3f%n",
-                name, sample.surfacePixels(), frames.size(), paints, callbacks[0], pixels, toastUploadPixels() - toastPixels, raster / 1e6, upload / 1e6,
+                name, sample.surfacePixels(), frames.size(), paints, callbacks[0], pixels, diagnostics().toastUploadPixels() - toastPixels, raster / 1e6, upload / 1e6,
                 percentile(extracts, .95), percentile(extracts, .99), percentile(frames, .95), percentile(frames, .99));
         }
 

@@ -18,7 +18,7 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * An immutable settings form. Declare each default once, then use {@link #screen} for a complete
- * searchable editor or {@link #paint} and {@link UiScreen#bindSettings} in your own layout.
+ * searchable editor or {@link #paint} and {@link UiScreen#settings} in your own layout.
  * The definition can be shared across screens. Each screen owns its draft.
  */
 public final class UiSettings {
@@ -135,7 +135,7 @@ public final class UiSettings {
      */
     public UiScreen bindEditor(UiScreen editor, Path file, Consumer<UiScreen> onSaved) {
         Objects.requireNonNull(onSaved, "onSaved");
-        return editor.bindSettings(file, this)
+        return editor.settings(file, this)
             .onChange(QUERY, screen -> screen.scrollTo(LIST, 0))
             .onAction(RESET, screen -> {
                 screen.resetSettings();
@@ -173,7 +173,7 @@ public final class UiSettings {
         var buttons = ui.row(new UiRect(x, footer, width, 32)).gap(6).distribute(1, 1, 1);
         ui.button(RESET, width < 360 ? "Defaults" : "Reset all", RESET, buttons.get(0));
         ui.button(CANCEL, "Cancel", CANCEL, buttons.get(1));
-        ui.button(SAVE, "Save", SAVE, buttons.get(2), UiContext.ButtonStyle.PRIMARY);
+        ui.button(SAVE, "Save", SAVE, buttons.get(2), UiButtonRole.PRIMARY);
     }
 
     private void save(UiScreen screen, Consumer<UiScreen> onSaved) {

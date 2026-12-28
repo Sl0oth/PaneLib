@@ -18,7 +18,7 @@ UiHud hud = new UiHud(180, 32, UiTheme.dark(), ui -> {
 The same callback works on a `UiScreen`:
 
 ```java
-new UiScreen(document, overlay -> overlay.text("title", "Hello, Minecraft!"), UiEventListener.NONE);
+UiScreen.create(document, overlay -> overlay.text("title", "Hello, Minecraft!"), null);
 ```
 
 The document painter must reserve the matching `title` slot. A missing slot submits nothing.
@@ -90,7 +90,7 @@ Changing native text alone does not require repainting/uploading the CPU panel. 
 also alters the panel or slot geometry, update/invalidate the retained UI normally.
 
 `nativeTextCount()` on `UiHud`/`UiScreen` reports the latest frame's text submissions, not visible
-glyph count. `nativeTextLayoutCount()` is cumulative and exposes remeasurement, including reloads.
+glyph count. `nativeTextLayoutCount()` (on a screen, `diagnostics().nativeTextLayoutCount()`) is cumulative and exposes remeasurement, including reloads.
 Caches are released with the owner; there is no global growing text cache or extra raster surface.
 
 ## Tested example

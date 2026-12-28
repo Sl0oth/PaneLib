@@ -39,9 +39,9 @@ def validatePaneJar = { File selected ->
         if (mod.id != 'panelib' || mod.environment != 'client') {
             throw new GradleException("Expected the client-side PaneLib runtime JAR: ${selected}")
         }
-        if (archive.getEntry('dev/pane/ui/UiScreenEventHandler.class') == null) {
+        if (archive.getEntry('dev/pane/ui/UiButtonRole.class') == null) {
             throw new GradleException("Selected PaneLib JAR is too old for this starter: ${selected}. " +
-                'It lacks the owner-aware screen API (UiScreenEventHandler). Build the current library with ' +
+                'It is older than 1.0.0-beta.6 (no UiButtonRole). Build the current library with ' +
                 './gradlew :pane:build, then use the starter default or select that matching JAR with -PpaneJar.')
         }
         if (mod.version.toString() != paneVersion) {

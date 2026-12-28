@@ -85,7 +85,7 @@
           <li><strong>Reuse the texture</strong><span>The result is uploaded to one reusable GPU texture and simply blitted while the screen is idle.</span></li>
           <li><strong>Compose native layers</strong><span><code>ItemStack</code>s and entities render through Minecraft in a separate layer, and do not invalidate the retained surface.</span></li>
         </ol>
-        <p class="note">Beta 1.0.0-beta.5 is available through public Maven and GitHub Releases. See the installation guide for the Gradle dependency.</p>
+        <p class="note">Beta 1.0.0-beta.6 is available through public Maven and GitHub Releases. See the installation guide for the Gradle dependency.</p>
       </section>
 
       <section class="band band--split" aria-labelledby="site-h-first">
@@ -105,9 +105,7 @@ cd examples/first-screen
     float y = ui.contentY() + 24;
 
     ui.canvas().textMedium("Hello, PaneLib", x, y, 24, ui.theme().text());
-    ui.button("save-button", "Save", "save",
-        x, y + 40, 88, 32,
-        UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+    ui.button("save", "Save", new UiRect(x, y + 40, 88, 32), UiButtonRole.PRIMARY);
 });
 
 var document = UiDocument.builder("My mod")
@@ -116,11 +114,9 @@ var document = UiDocument.builder("My mod")
     .page(home)
     .build();
 
-var screen = UiScreen.create(document, NativeOverlayRenderer.NONE, (owner, event) -> {
-    if (event.type() == UiEventType.ACTION &amp;&amp; event.key().equals("save")) saveConfig();
-});
-
-Minecraft.getInstance().gui.setScreen(screen);</code></pre>
+UiScreen.create(document, UiScreenOptions.defaults())
+    .onAction("save", screen -&gt; saveConfig())
+    .open();</code></pre>
         </div>
       </section>
 

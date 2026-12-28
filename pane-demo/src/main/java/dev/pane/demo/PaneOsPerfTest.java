@@ -98,8 +98,8 @@ final class PaneOsPerfTest {
             case 220 -> { screen.begin("unlock"); PaneOsEvents.handleAction(screen, "unlock"); }
             case 236 -> end();
             case 240 -> {
-                System.out.printf(Locale.ROOT, "[PaneOsPerf] surface %dx%d px (layout %d wide, scale %.2f)%n", screen.surfacePixelWidth(),
-                    screen.surfacePixelHeight(), screen.rasterQuality().layoutWidth(), screen.surfacePixelWidth() / (double) screen.rasterQuality().layoutWidth());
+                System.out.printf(Locale.ROOT, "[PaneOsPerf] surface %dx%d px (layout %d wide, scale %.2f)%n", screen.diagnostics().surfacePixelWidth(),
+                    screen.diagnostics().surfacePixelHeight(), screen.rasterQuality().layoutWidth(), screen.diagnostics().surfacePixelWidth() / (double) screen.rasterQuality().layoutWidth());
                 report.forEach(line -> System.out.println("[PaneOsPerf] " + line));
                 System.out.println("[PaneOsPerf] complete PASS");
                 client.stop();
@@ -185,13 +185,13 @@ final class PaneOsPerfTest {
         }
         if (SCENES[scene].equals("after a click")) {
             // The click repainted part of the surface; the plain full repaint must agree with it too.
-            int partial = 0, width = screen.surfacePixelWidth(), left = Integer.MAX_VALUE, top = Integer.MAX_VALUE, right = -1, bottom = -1;
+            int partial = 0, width = screen.diagnostics().surfacePixelWidth(), left = Integer.MAX_VALUE, top = Integer.MAX_VALUE, right = -1, bottom = -1;
             for (int i = 0; i < plain.length; i++) if (plain[i] != first[i]) {
                 partial++;
                 left = Math.min(left, i % width); right = Math.max(right, i % width);
                 top = Math.min(top, i / width); bottom = Math.max(bottom, i / width);
             }
-            float scale = screen.surfacePixelWidth() / (float) screen.rasterQuality().layoutWidth();
+            float scale = screen.diagnostics().surfacePixelWidth() / (float) screen.rasterQuality().layoutWidth();
             System.out.printf(Locale.ROOT, "[PaneOsPerf] compare partial repaint vs plain full repaint: %d differing pixels%s%n", partial,
                 partial == 0 ? "" : String.format(Locale.ROOT, " in layout %.0f,%.0f to %.0f,%.0f (clock widget %s)", left / scale, top / scale, right / scale, bottom / scale,
                     String.format(Locale.ROOT, "%.0f,%.0f to %.0f,%.0f", PaneOsWidgets.X, PaneOsWidgets.Y, PaneOsWidgets.X + PaneOsWidgets.S, PaneOsWidgets.Y + PaneOsWidgets.S)));
@@ -234,28 +234,23 @@ final class PaneOsPerfTest {
         private int pointerX = -100, pointerY = -100;
         private long phaseStartedMillis;
 
-        Probe(UiDocument document, UiScreenEventHandler handler, UiScreenOptions options) {
-            this(document, handler, options, new UiScreen[1]);
-        }
-
-        private Probe(UiDocument document, UiScreenEventHandler handler, UiScreenOptions options, UiScreen[] self) {
-            super(document, NativeOverlayRenderer.NONE, event -> handler.onEvent(self[0], event), options);
-            self[0] = this;
+        Probe(UiDocument document, UiEventHandler handler, UiScreenOptions options) {
+            super(document, null, handler, options);
         }
 
         @Override public void mouseMoved(double x, double y) { }
 
         @Override public void extractRenderState(GuiGraphicsExtractor graphics, int x, int y, float delta) {
-            int before = paintCount(), partialBefore = partialPaintCount();
+            int before = paintCount(), partialBefore = diagnostics().partialPaintCount();
             super.extractRenderState(graphics, pointerX, pointerY, delta);
             if (phase != null && paintCount() != before) {
-                var snapshot = performanceSnapshot();
+                var snapshot = diagnostics().performanceSnapshot();
                 rasters.add(snapshot.lastRasterNanos());
                 uploadNanos += snapshot.lastUploadNanos();
                 dirtyPixels += snapshot.lastDirtyPixels();
                 surfacePixels += snapshot.surfacePixels();
                 if (Boolean.getBoolean("pane.demo.perfVerbose")) System.out.printf(Locale.ROOT, "[PaneOsPerf] paint %-22s %s raster=%5.1fms dirty=%4.1f%%%n", phase,
-                    partialPaintCount() != partialBefore ? "partial" : "full   ", snapshot.lastRasterNanos() / 1e6, snapshot.lastDirtyPixels() * 100D / snapshot.surfacePixels());
+                    diagnostics().partialPaintCount() != partialBefore ? "partial" : "full   ", snapshot.lastRasterNanos() / 1e6, snapshot.lastDirtyPixels() * 100D / snapshot.surfacePixels());
             }
         }
 
@@ -268,12 +263,12 @@ final class PaneOsPerfTest {
             } catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
         }
 
-        void begin(String name) { phase = name; phaseStartedMillis = System.currentTimeMillis(); rasters.clear(); uploadNanos = dirtyPixels = surfacePixels = 0; startPaints = paintCount(); startPartials = partialPaintCount(); }
+        void begin(String name) { phase = name; phaseStartedMillis = System.currentTimeMillis(); rasters.clear(); uploadNanos = dirtyPixels = surfacePixels = 0; startPaints = paintCount(); startPartials = diagnostics().partialPaintCount(); }
 
         String summary() {
             var sorted = new ArrayList<>(rasters);
             Collections.sort(sorted);
-            int paints = paintCount() - startPaints, partials = partialPaintCount() - startPartials;
+            int paints = paintCount() - startPaints, partials = diagnostics().partialPaintCount() - startPartials;
             double average = sorted.stream().mapToLong(Long::longValue).average().orElse(0) / 1e6;
             double worst = sorted.isEmpty() ? 0 : sorted.getLast() / 1e6;
             String line = String.format(Locale.ROOT, "%-22s paints=%3d (full %3d) avg=%6.1fms max=%6.1fms upload=%5.1fms dirty=%3.0f%%", phase, paints, paints - partials,

@@ -26,18 +26,18 @@ final class AnimationAuditTest {
                     .page(new UiPage("main","Main","",0xFF88AA55,ui->{
                         if(!bulkPainted) {
                             for(int i=0;i<10000;i++)ui.animate("discard-"+i,1,0,UiEasing.LINEAR);
-                            bulkPeak=screen.animationStateCount();bulkPainted=true;
+                            bulkPeak=screen.diagnostics().animationStateCount();bulkPainted=true;
                         }
                         ui.animate("changing-"+generation,1,0,UiEasing.LINEAR);
                         entrance=ui.animateFrom("persistent",0,1,300,0,UiEasing.LINEAR,new UiRect(350,80,100,20));
-                        ui.hit("main","noop",350,20,100,40);
+                        ui.clickArea("main","noop",350,20,100,40);
                         sampledInteraction=ui.interactionMotion();
                         ui.canvas().fill(0xFF889955,350,20,20+80*sampledInteraction,40);
-                        if (!hideRows) ui.virtualList("rows",new UiRect(20,20,250,180),10000,30,2,(row,item)->{
+                        if (!hideRows) ui.list("rows",new UiRect(20,20,250,180),10000,30,2,(row,item)->{
                             row.animate("row-motion-"+item.index(),1,0,UiEasing.LINEAR);
                             float progress=row.animate("row-pulse-"+item.index(),pulse?1:0,800,UiEasing.LINEAR);
                             if(item.index()==2000)sampledPulse=progress;
-                            row.hit("row-"+item.index(),"noop",item.bounds().x(),item.bounds().y(),200,25);
+                            row.clickArea("row-"+item.index(),"noop",item.bounds().x(),item.bounds().y(),200,25);
                         });
                     })).build());
                 client.gui.setScreen(screen);deadline=System.nanoTime()+1_000_000_000L;return;
@@ -47,9 +47,9 @@ final class AnimationAuditTest {
                 if(stage==0) {
                     check(bulkPeak>=10000,"fixture registered ten thousand completed animation states");
                     screen.invalidate();
-                } else check(screen.animationStateCount()==2+2*screen.virtualCachedRows("rows"),"retention equals live page/row owners at window "+generation);
+                } else check(screen.diagnostics().animationStateCount()==2+2*screen.diagnostics().virtualCachedRows("rows"),"retention equals live page/row owners at window "+generation);
                 generation++;
-                screen.scrollVirtualItemIntoView("rows",generation*100);
+                screen.scrollToItem("rows",generation*100);
                 if(generation<=10)screen.invalidate();
                 if (generation == 20) screen.invalidate();
                 stage++;deadline=System.nanoTime()+80_000_000L;return;
@@ -66,7 +66,7 @@ final class AnimationAuditTest {
                 screen.setMotionScale(2);pulse=true;
                 screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ENTER,0,0));
                 paints=screen.paintCount();sampledInteraction=-1;
-                screen.focus("row-1999");screen.invalidateVirtualItem("rows",2000);
+                screen.focus("row-1999");screen.invalidateItem("rows",2000);
                 screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ENTER,0,0));
                 stage++;deadline=System.nanoTime()+100_000_000L;return;
             }
@@ -82,16 +82,16 @@ final class AnimationAuditTest {
                 stage++;deadline=System.nanoTime()+250_000_000L;return;
             }
             if(stage==24) {
-                idleUploads=screen.virtualRowUploadPixels();paints=screen.paintCount();
+                idleUploads=screen.diagnostics().virtualRowUploadPixels();paints=screen.paintCount();
                 stage++;deadline=System.nanoTime()+250_000_000L;return;
             }
-            if(stage==25) check(screen.virtualRowUploadPixels()==idleUploads && screen.paintCount()==paints,"zero-duration interactions leave no idle row uploads or base paints");
+            if(stage==25) check(screen.diagnostics().virtualRowUploadPixels()==idleUploads && screen.paintCount()==paints,"zero-duration interactions leave no idle row uploads or base paints");
             if (stage==25) {
                 hideRows=true;screen.invalidate();stage++;deadline=System.nanoTime()+150_000_000L;return;
             }
-            check(screen.animationStateCount()==2 && screen.virtualCachedRows("rows")==0, "removing final list releases row animation owners");
-            check(!screen.scrollVirtualItemIntoView("rows",2000),"removed list is no longer addressable");
-            screen.removed();check(screen.animationStateCount()==0,"screen removal releases animation states");
+            check(screen.diagnostics().animationStateCount()==2 && screen.diagnostics().virtualCachedRows("rows")==0, "removing final list releases row animation owners");
+            check(!screen.scrollToItem("rows",2000),"removed list is no longer addressable");
+            screen.removed();check(screen.diagnostics().animationStateCount()==0,"screen removal releases animation states");
             finished=true;System.out.println("[AnimationTest] complete "+(failed?"FAIL":"PASS")+" checks="+checks);client.stop();
         }catch(Throwable error){finished=true;error.printStackTrace();System.out.println("[AnimationTest] complete FAIL "+error);client.stop();}
     }

@@ -77,7 +77,7 @@ class UiLiveInputTest {
 
     @Test
     void presentationPaintsEditorsButTakesNoInput() {
-        paint(ui -> ui.withPresentation(new UiTransform(10, 0, .9F, .9F, 0, .5F), 100, 100, group -> {
+        paint(ui -> ui.paintTransformed(new UiTransform(10, 0, .9F, .9F, 0, .5F), 100, 100, group -> {
             group.textField("field", "text", "Type", 20, 20, 160, 30, "hello", 64);
             group.paintedButton("go", "Go", "go", 20, 60, 80, 30, 4, true, (c, s) -> { });
             group.slider("vol", "volume", 20, 100, 100, .5);

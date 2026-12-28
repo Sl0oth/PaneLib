@@ -27,32 +27,32 @@ final class ReviewFollowupTest {
                 float motion=ui.animate("background-motion",animateBackdrop ? 1 : 0,animateBackdrop ? 5000 : 0,UiEasing.LINEAR,new UiRect(580,350,50,20));
                 ui.canvas().fill(0xFF4488AA,580,350,10+motion*40,20);
                 for (String id : List.of("dialog-confirm", "dialog-body", "menu:choice:option-0", "toast-dismiss:notice")) {
-                    try { ui.hit(id,"collision",580,20,20,20); }
+                    try { ui.clickArea(id,"collision",580,20,20,20); }
                     catch (IllegalArgumentException expected) { rejectedIds.add(id); }
                 }
                 ui.textArea("notes","notes","Notes",20,20,260,115,"Alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu",4000);
                 if (injectRawText) { ui.setValue("notes", "a\r\nb"); injectRawText=false; }
-                ui.dialogButton("confirm-test","Confirm",20,250,100,28,UiContext.ButtonStyle.SECONDARY,UiContext.Shape.ROUNDED,
+                ui.dialogButton("confirm-test","Confirm",20,250,100,28,UiButtonRole.SECONDARY,UiCorners.ROUNDED,
                     new UiDialog("Confirm action","Clicking this body must not cancel.","Yes","audit-confirm","No","audit-cancel"));
                 ui.dropdown("key-choice","a=b",20,300,150,28,"first",List.of(new UiSelectOption("first","First"),new UiSelectOption("value=two","Second")));
                 ui.passwordField("secret","secret","Password",20,205,200,"secret-value",100);
                 ui.dropdown("choice","choice",20,160,150,28,"beta",List.of(new UiSelectOption("alpha","Alpha"),new UiSelectOption("beta","Beta"),new UiSelectOption("gamma","Gamma")));
                 ui.withTranslation(320,20, moved -> moved.scroll("outer",new UiRect(0,0,240,120),650,outer -> {
-                    for(int i=0;i<12;i++) outer.button("b"+i,"Button "+i,"b"+i,5,i*32+5,100,25,UiContext.ButtonStyle.SECONDARY,UiContext.Shape.ROUNDED);
+                    for(int i=0;i<12;i++) outer.button("b"+i,"Button "+i,"b"+i,5,i*32+5,100,25,UiButtonRole.SECONDARY,UiCorners.ROUNDED);
                     outer.scroll("inner",new UiRect(120,250,110,80),250,inner -> {
                         inner.textField("deep","scroll:outer","Deep",125,430,95,"",60);
-                        inner.button("deep-button","Deep","deep-button",125,465,95,25,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED);
+                        inner.button("deep-button","Deep","deep-button",125,465,95,25,UiButtonRole.PRIMARY,UiCorners.ROUNDED);
                     });
-                    outer.button("unreachable","Hidden","unreachable",5,800,100,25,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED);
+                    outer.button("unreachable","Hidden","unreachable",5,800,100,25,UiButtonRole.PRIMARY,UiCorners.ROUNDED);
                 }));
-                ui.virtualList("password-list",new UiRect(320,200,240,65),10,32,2,(row,item) ->
+                ui.list("password-list",new UiRect(320,200,240,65),10,32,2,(row,item) ->
                     row.passwordField("virtual-secret-"+item.index(),"virtual-secret-"+item.index(),"Secret",
                         item.bounds().x()+5,item.bounds().y()+2,200,"row-secret",100));
             })).build();
-        return new UiScreen(doc,overlay -> {
+        return UiScreen.create(doc,overlay -> {
             overlayPointerBlocked=overlay.pointerBlocked();
             overlay.graphics().fill(screen.width/2-30,screen.height/2-30,screen.width/2+30,screen.height/2+30,0xFF00FF00);
-        },event -> {
+        },(owner,event)-> {
             if(event.type()==UiEventType.ACTION) actions.add(event.key());
             if(event.type()==UiEventType.VALUE) values.add(event.key());
         });
@@ -149,12 +149,12 @@ final class ReviewFollowupTest {
                 animationStartedAt=System.nanoTime();
                 click("confirm-test");
             }
-            if(tick==55) { dialogUploads=screen.popupUploadPixels(); dialogPaints=screen.paintCount(); blurAllocations=screen.dialogBlurAllocations(); animationMeasuredAt=System.nanoTime(); }
+            if(tick==55) { dialogUploads=screen.diagnostics().popupUploadPixels(); dialogPaints=screen.paintCount(); blurAllocations=screen.diagnostics().dialogBlurAllocations(); animationMeasuredAt=System.nanoTime(); }
             if(tick==57) {
                 check(screen.paintCount()>dialogPaints,"background animation repaints behind dialog");
-                check(screen.popupUploadPixels()==dialogUploads,"unchanged dialog uploads no pixels during background animation");
-                check(screen.dialogBlurAllocations()==blurAllocations,"partial animation blur reuses its buffers");
-                check(screen.dialogBlurRetainedPixels()<(long)screen.rasterQuality().pixelWidth()*screen.rasterQuality().pixelHeight(),"partial animation blur stores less than one full-screen image");
+                check(screen.diagnostics().popupUploadPixels()==dialogUploads,"unchanged dialog uploads no pixels during background animation");
+                check(screen.diagnostics().dialogBlurAllocations()==blurAllocations,"partial animation blur reuses its buffers");
+                check(screen.diagnostics().dialogBlurRetainedPixels()<(long)screen.rasterQuality().pixelWidth()*screen.rasterQuality().pixelHeight(),"partial animation blur stores less than one full-screen image");
                 Screenshot.grab(client.gameDirectory,"audit-dialog-overlay.png",client.gameRenderer.mainRenderTarget(),1,m->{});
                 check(overlayPointerBlocked,"native overlay knows dialog blocks pointer");
             }
@@ -167,7 +167,7 @@ final class ReviewFollowupTest {
                 clickAt(confirm.centerX(),confirm.centerY());
                 check(Collections.frequency(actions,"audit-confirm")==1,"confirm fires once across clicks before repaint");
                 check(screen.regionBounds("dialog-backdrop").isEmpty(),"closing dialog clears stale modal targets");
-                check(screen.dialogBlurRetainedPixels()==0,"closing dialog releases blur buffers");
+                check(screen.diagnostics().dialogBlurRetainedPixels()==0,"closing dialog releases blur buffers");
             }
             if(tick==60) { click("key-choice"); }
             if(tick==65) {
@@ -203,12 +203,12 @@ final class ReviewFollowupTest {
             if(tick==80) { click("confirm-test"); idleDialogOpenedAt=System.nanoTime(); }
             // Client ticks can catch up in a batch; they are not a wall-clock idle interval.
             if(tick>=85 && idleDialogMeasuredAt==0 && System.nanoTime()-idleDialogOpenedAt>=750_000_000L) {
-                dialogUploads=screen.popupUploadPixels(); dialogPaints=screen.paintCount();
+                dialogUploads=screen.diagnostics().popupUploadPixels(); dialogPaints=screen.paintCount();
                 idleDialogMeasuredAt=System.nanoTime();
             }
             if(idleDialogMeasuredAt!=0 && System.nanoTime()-idleDialogMeasuredAt>=750_000_000L) {
-                check(screen.dialogBlurRetainedPixels()==0,"idle dialog releases temporary blur storage");
-                check(screen.popupUploadPixels()==dialogUploads,"idle scratch release uploads no popup pixels");
+                check(screen.diagnostics().dialogBlurRetainedPixels()==0,"idle dialog releases temporary blur storage");
+                check(screen.diagnostics().popupUploadPixels()==dialogUploads,"idle scratch release uploads no popup pixels");
                 check(screen.paintCount()==dialogPaints,"idle scratch release causes no base repaint");
                 finished=true;
                 System.out.println("[ReviewFix] complete "+(failed?"FAIL":"PASS")+" checks="+checks);client.stop();

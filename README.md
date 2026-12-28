@@ -4,11 +4,10 @@ PaneLib is a client-side Fabric library for building desktop-quality Minecraft s
 in plain Java. It draws natively: no browser, HTML, CSS or MCEF. A screen paints only when
 something changes and is otherwise one reused GPU texture, so idle screens cost almost nothing.
 
-**Latest:** [`1.0.0-beta.5`](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.5) (beta)
+**Latest:** [`1.0.0-beta.6`](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.6) (beta)
 · Minecraft 26.2 · Fabric Loader 0.19.3+ · Fabric API · Java 25
 
 **Full documentation:** [sl0oth.github.io/PaneLib](https://sl0oth.github.io/PaneLib/)
-
 
 ## Features and roadmap
 
@@ -23,7 +22,7 @@ something changes and is otherwise one reused GPU texture, so idle screens cost 
 | Popups | Menus, dropdowns, dialogs, toasts and tooltips | ✅ 0.9.x |
 | Menu extras | Shortcut hints, disabled rows, dividers and right-click menus | ✅ 1.0.0-beta.1 |
 | Tooltips | Default tooltips pick readable text on any theme | ✅ 1.0.0-beta.2 |
-| Layout | Grids, stacks, smooth scrolling, virtual lists that handle 10,000+ rows | ✅ 0.9.2 |
+| Layout | Grids, stacks, smooth scrolling, lists that handle 10,000+ rows | ✅ 0.9.2 |
 | Motion | Timelines, springs and per-control animations | ✅ 0.9.x |
 | GPU motion | GPU-animated groups of controls and drag layers | ✅ 1.0.0-beta.1 |
 | Repaints | Region-only repaints; a static screen paints once and stays idle | ✅ 1.0.0-beta.1 |
@@ -32,6 +31,9 @@ something changes and is otherwise one reused GPU texture, so idle screens cost 
 | Backgrounds | Title panorama, in-world, the parent screen or full-screen | ✅ 0.9.1 |
 | HUDs | In-game HUDs that can replace vanilla elements and put them back | ✅ 0.9.x |
 | HUD editor | A ready-made screen where players drag HUDs into place; HUDs can scale with GUI Scale | ✅ 1.0.0-beta.3 |
+| Settings in one go | `UiSettings` declares your options once and gives you the screen, search, saving and values; `UiHotkey` adds the key | ✅ 1.0.0-beta.6 |
+| Chat and F3 | Replace Minecraft's chat screen or its F3 overlay with your own | ✅ 1.0.0-beta.6 |
+| HUD repaints | A HUD repaints only what changed, and can loop, pulse and spin | ✅ 1.0.0-beta.6 |
 | Any shape, any look | `UiShape` (pill, circle, cut, slanted, polygon, squircle or your own) on any button, and one `controlShape` or scoped theme restyles every built-in control | ✅ 1.0.0-beta.5 |
 | Controls, round two | Turned-off states, progress bars with your colours, progress ring, spinner, styled badge, modal panel, search field | ✅ 1.0.0-beta.5 |
 | More to draw | Ellipses, arcs, pies, clipping to any shape, shaped shadows and glows, inner shadow, gradient and dashed strokes | ✅ 1.0.0-beta.5 |
@@ -63,8 +65,8 @@ something changes and is otherwise one reused GPU texture, so idle screens cost 
 
 | Platform | Result |
 |---|---|
-| macOS (Apple silicon) | 1,430 unit tests and all 23 in-game tests pass on 1.0.0-beta.5, including narrator and IME ([details](docs/platform-testing.md)) |
-| Windows 11 (RTX 2080 SUPER) | 1,430 unit tests and all 23 in-game tests pass on 1.0.0-beta.5, including a move between two monitors (both at 100% scale). Not yet tried on Windows: monitors with different scaling, 144 Hz, a real IME keyboard and the narrator's voice |
+| macOS (Apple silicon) | 1,473 unit tests and 21 in-game tests pass on 1.0.0-beta.6 ([details](docs/platform-testing.md)) |
+| Windows 11 (RTX 2080 SUPER) | 1,473 unit tests and 18 in-game tests pass on 1.0.0-beta.6; moving between two monitors last ran on beta.5. Not yet tried on Windows: monitors with different scaling, 144 Hz, a real IME keyboard and the narrator's voice |
 | Linux ARM64 (Raspberry Pi 5, Raspberry Pi OS, Xwayland) | 1,430 unit tests and all 23 in-game tests pass on 1.0.0-beta.5 on the Pi's own GPU driver. Minecraft's bundled ARM64 sound library crashes when the game quits on this system, after the tests have finished, so the runs used the system's OpenAL ([details](docs/platform-testing.md)) |
 | Linux x86-64 | Builds and unit tests pass in CI; not yet tested in game on a desktop |
 
@@ -80,8 +82,8 @@ something changes and is otherwise one reused GPU texture, so idle screens cost 
 
 ## Try it (players)
 
-1. Download `panelib-1.0.0-beta.5.jar` and `panelib-demo-1.0.0-beta.5.jar` from the
-   [release page](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.5).
+1. Download `panelib-1.0.0-beta.6.jar` and `panelib-demo-1.0.0-beta.6.jar` from the
+   [release page](https://github.com/Sl0oth/PaneLib/releases/tag/v1.0.0-beta.6).
 2. Put both in your Minecraft 26.2 `mods` folder with [Fabric API](https://modrinth.com/mod/fabric-api).
 3. Start the game. The demo opens on the title screen; **H** reopens it, **J** toggles the
    selected HUD in a world.
@@ -96,11 +98,11 @@ repositories {
     maven { url = uri('https://sl0oth.github.io/PaneLib/maven/') }
 }
 dependencies {
-    implementation 'dev.pane:panelib:1.0.0-beta.5'
+    implementation 'dev.pane:panelib:1.0.0-beta.6'
 }
 ```
 
-Coordinate: `dev.pane:panelib:1.0.0-beta.5`. The repository needs no login or token.
+Coordinate: `dev.pane:panelib:1.0.0-beta.6`. The repository needs no login or token.
 
 The quickest start is the [first-screen starter](examples/first-screen/README.md): a complete
 Fabric mod with five controls, an opening key and real Save/Cancel.
@@ -109,8 +111,7 @@ Fabric mod with five controls, an opening key and real Save/Cancel.
 var home = new UiPage("home", "Home", "H", 0xFF1BD96A, ui -> {
     UiRect body = ui.content().inset(24);
     ui.canvas().textMedium("My mod", body.x(), body.y(), 24, ui.theme().text());
-    ui.button("save", "Save", "save-config", body.x(), body.y() + 44, 92, 32,
-        UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+    ui.button("save", "Save", new UiRect(body.x(), body.y() + 44, 92, 32), UiButtonRole.PRIMARY);
 });
 
 var document = UiDocument.builder("My mod")
@@ -118,13 +119,9 @@ var document = UiDocument.builder("My mod")
     .page(home)
     .build();
 
-var screen = UiScreen.create(document, NativeOverlayRenderer.NONE, (owner, event) -> {
-    if (event.type() == UiEventType.ACTION && event.key().equals("save-config")) {
-        saveConfig();
-    }
-});
-
-Minecraft.getInstance().gui.setScreen(screen);
+UiScreen.create(document, UiScreenOptions.defaults())
+    .onAction("save", screen -> saveConfig())
+    .open();
 ```
 
 ### Building from source

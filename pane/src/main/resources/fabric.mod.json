@@ -3,11 +3,17 @@
   "id": "panelib",
   "version": "${version}",
   "name": "PaneLib",
-  "description": "A native, client-side UI library for building desktop-quality Minecraft screens entirely from code.",
+  "description": "A library other mods use to draw clean, desktop-style screens and HUDs. On its own it adds nothing to the game.",
   "authors": [
     "Sl0oth"
   ],
+  "contact": {
+    "homepage": "https://sl0oth.github.io/PaneLib/",
+    "sources": "https://github.com/Sl0oth/PaneLib",
+    "issues": "https://github.com/Sl0oth/PaneLib/issues"
+  },
   "license": "MIT",
+  "icon": "assets/panelib/icon.png",
   "environment": "client",
   "depends": {
     "fabricloader": ">=0.19.3",

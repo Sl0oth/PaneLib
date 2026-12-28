@@ -55,8 +55,8 @@ final class GmailAuditTest {
                             ui.paintedButton("disabled","Disabled action","forbidden",20,80,140,40,6,false,
                                 (g,state)->g.roundRect(0xFF335577,20,80,140,40,6));
                         })).build();
-                    screen=new UiScreen(doc,NativeOverlayRenderer.NONE,(UiEventListener)(type,key,value)->{
-                        if(type.equals("action"))screen.setValue("lastAction",key);
+                    screen=new UiScreen(doc,NativeOverlayRenderer.NONE,(owner,event)->{
+                        if(event.type()==UiEventType.ACTION)owner.setValue("lastAction",event.key());
                     },UiScreenOptions.builder().backdrop(UiBackdrop.NONE).build());
                     client.gui.setScreen(screen);
                 }

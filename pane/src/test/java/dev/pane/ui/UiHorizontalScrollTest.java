@@ -31,7 +31,7 @@ class UiHorizontalScrollTest {
         ui.scrollHorizontal("strip", new UiRect(50, 40, 200, 60), 1000, inner -> {
             for (int i = 0; i < 10; i++) {
                 inner.canvas().fill(0xFF000000 | (i + 1) * 20, 50 + i * 100, 40, 100, 50);
-                inner.hit("card-" + i, "open-" + i, 50 + i * 100 + 10, 50, 80, 30);
+                inner.clickArea("card-" + i, "open-" + i, 50 + i * 100 + 10, 50, 80, 30);
             }
         });
     }
@@ -89,7 +89,7 @@ class UiHorizontalScrollTest {
         try (var p = new Paint()) {
             Runnable paint = () -> p.ui().scroll("page", new UiRect(0, 0, 400, 200), 900, page ->
                 page.scrollHorizontal("row", new UiRect(20, 600, 300, 60), 1200, row ->
-                    row.hit("far", "far", 20 + 1000, 610, 80, 30)));
+                    row.clickArea("far", "far", 20 + 1000, 610, 80, 30)));
             paint.run();
             assertEquals(2, p.scrolls.size());
             assertFalse(p.scrolls.get(0).horizontal());
@@ -114,15 +114,15 @@ class UiHorizontalScrollTest {
         try (var p = new Paint()) {
             // Row i is 20 + 10 * (i % 4) tall with a gap of 5: tops 0, 25, 60, 105, 160, 185, ...
             java.util.function.IntToDoubleFunction heights = i -> 20 + 10 * (i % 4);
-            var painted = new ArrayList<UiVirtualItem>();
+            var painted = new ArrayList<UiListItem>();
             int[] asked = {0};
             Runnable paint = () -> {
                 painted.clear();
-                p.ui().variableList("feed", new UiRect(10, 20, 300, 100), 1000, i -> { asked[0]++; return heights.applyAsDouble(i); }, 5,
-                    (row, item) -> { painted.add(item); row.hit("row-" + item.index(), "open", item.bounds().x(), item.bounds().y(), 50, item.bounds().height()); });
+                p.ui().list("feed", new UiRect(10, 20, 300, 100), 1000, i -> { asked[0]++; return heights.applyAsDouble(i); }, 5,
+                    (row, item) -> { painted.add(item); row.clickArea("row-" + item.index(), "open", item.bounds().x(), item.bounds().y(), 50, item.bounds().height()); });
             };
             paint.run();
-            assertEquals(List.of(0, 1, 2, 3), painted.stream().map(UiVirtualItem::index).toList(), "three in view and the next");
+            assertEquals(List.of(0, 1, 2, 3), painted.stream().map(UiListItem::index).toList(), "three in view and the next");
             assertTrue(p.hits.stream().noneMatch(h -> h.id().equals("row-3")), "the row past the edge takes no clicks");
             assertTrue(p.interactions.targets.containsKey("row-3"), "but Tab can reach it");
             assertEquals(Set.of("feed"), p.interactions.reveal("row-3"), "and focusing it scrolls it in");
@@ -138,7 +138,7 @@ class UiHorizontalScrollTest {
 
             p.interactions.offsets.put("feed", 100D);
             paint.run();
-            assertEquals(List.of(2, 3, 4, 5, 6), painted.stream().map(UiVirtualItem::index).toList(), "rows 3 to 5 cross 100..200; one more each side");
+            assertEquals(List.of(2, 3, 4, 5, 6), painted.stream().map(UiListItem::index).toList(), "rows 3 to 5 cross 100..200; one more each side");
             assertEquals(20 + 105 - 100, p.hit("row-3").y(), "hit regions scroll with their rows");
 
             p.interactions.offsets.put("feed", 1e9);
@@ -150,7 +150,7 @@ class UiHorizontalScrollTest {
 
     @Test void variableListHandlesEmptyAndOddHeights() {
         try (var p = new Paint()) {
-            p.ui().variableList("none", new UiRect(0, 0, 100, 100), 0, i -> 10, 4, (row, item) -> fail("no rows"));
+            p.ui().list("none", new UiRect(0, 0, 100, 100), 0, i -> 10, 4, (row, item) -> fail("no rows"));
             assertEquals(0, p.scrolls.getFirst().contentHeight());
             float[] tops = UiContext.variableTops(4, i -> i == 1 ? Double.NaN : i == 2 ? -5 : 10, 2);
             assertArrayEquals(new float[]{0, 12, 14, 16, 28}, tops);

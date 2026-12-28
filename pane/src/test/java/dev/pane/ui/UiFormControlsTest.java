@@ -264,11 +264,11 @@ class UiFormControlsTest {
             var bounds = new UiRect(20, 40, 360, 92);
             var grid = UiGrid.columns(bounds, 3, 40, 6).gaps(3, 8);
             var seen = new ArrayList<Integer>();
-            p.ui().virtualGrid("tiles", grid, 7, (ui, item) -> {
+            p.ui().list("tiles", grid, 7, (ui, item) -> {
                 seen.add(item.index());
                 assertEquals(grid.cell(item.index()), item.bounds());
                 var b = item.bounds();
-                ui.hit("tile-" + item.index(), "choose", b.x(), b.y(), b.width(), b.height());
+                ui.clickArea("tile-" + item.index(), "choose", b.x(), b.y(), b.width(), b.height());
             });
             assertEquals(List.of(0,1,2,3,4,5,6), seen);
             assertEquals(6, p.hits.size());
@@ -276,9 +276,9 @@ class UiFormControlsTest {
             assertEquals(7, p.interactions.live.narrations.get("tile-4").count());
             assertEquals(136, p.scrolls.getFirst().contentHeight());
             seen.clear();
-            p.ui().virtualGrid("tiles", grid, 50000, (ui, item) -> seen.add(item.index()));
+            p.ui().list("tiles", grid, 50000, (ui, item) -> seen.add(item.index()));
             assertEquals(9, seen.size());
-            p.ui().virtualGrid("tiles", grid, 0, (ui, item) -> fail());
+            p.ui().list("tiles", grid, 0, (ui, item) -> fail());
             assertEquals(0, p.scrolls.getFirst().contentHeight());
         }
     }

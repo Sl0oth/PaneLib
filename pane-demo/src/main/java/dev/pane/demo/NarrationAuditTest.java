@@ -29,7 +29,7 @@ final class NarrationAuditTest {
                 screen = new Probe(UiDocument.builder("Narration audit")
                     .page(new UiPage("controls", "Controls", "C", 0xFF5B9BE3, NarrationAuditTest::controls))
                     .page(new UiPage("about", "About", "A", 0xFF5B9BE3, ui -> ui.button("back", "Back", "page:controls", 20, 20, 90, 30,
-                        UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED)))
+                        UiButtonRole.PRIMARY, UiCorners.ROUNDED)))
                     .build());
                 client.gui.setScreen(screen);
                 deadline = System.nanoTime() + 600_000_000L;
@@ -46,7 +46,7 @@ final class NarrationAuditTest {
     }
 
     private static void controls(UiContext ui) {
-        ui.button("save", "Save", "saved", 20, 20, 90, 30, UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+        ui.button("save", "Save", "saved", 20, 20, 90, 30, UiButtonRole.PRIMARY, UiCorners.ROUNDED);
         ui.checkbox("snap", "snap", "Snap to grid", 20, 70, 140, false);
         ui.toggle("dark", "dark", 20, 110, false);
         ui.narration("dark", UiNarration.of(UiNarration.Role.TOGGLE, "Dark mode", ui.booleanValue("dark", false) ? "on" : "off"));
@@ -56,10 +56,10 @@ final class NarrationAuditTest {
         ui.passwordField("secret", "secret", "Password", 20, 230, 160, "hunter2");
         ui.tabs("view", "view", List.of(new UiSelectOption("general", "General"), new UiSelectOption("audio", "Audio"),
             new UiSelectOption("video", "Video")), 20, 270, 240, 28, "audio");
-        ui.hit("plain", "noop", 300, 20, 60, 60);
-        ui.virtualList("rows", new UiRect(420, 20, 200, 240), 500, 24, 2, (row, item) ->
+        ui.clickArea("plain", "noop", 300, 20, 60, 60);
+        ui.list("rows", new UiRect(420, 20, 200, 240), 500, 24, 2, (row, item) ->
             row.paintedButton("row-" + item.index(), "Row " + item.index(), "noop", item.bounds().x(), item.bounds().y(), 180, 22, 4, true, (c, s) -> { }));
-        ui.dialogButton("ask", "Delete", 300, 100, 90, 30, UiContext.ButtonStyle.SECONDARY, UiContext.Shape.ROUNDED,
+        ui.dialogButton("ask", "Delete", 300, 100, 90, 30, UiButtonRole.SECONDARY, UiCorners.ROUNDED,
             new UiDialog("Delete note?", "This cannot be undone.", "Delete", "deleted", "Keep", "kept"));
     }
 

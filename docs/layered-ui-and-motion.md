@@ -23,7 +23,7 @@ ui.withLayer(briefingLayer, open, bounds.inset(-18), group ->
     group.withTranslation((1 - open) * 14, 0, moved -> {
         moved.canvas().roundRect(0xB0182936, x, y, width, height, 14);
         moved.button("briefing-save", "Save", "save", x + 16, y + height - 44, 90, 28,
-            UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+            UiButtonRole.PRIMARY, UiCorners.ROUNDED);
     }));
 ```
 
@@ -107,7 +107,7 @@ windows and panels on the GPU, and moves a dragged window with no repaints betwe
 - `ui.dragArea(id, key, x, y, w, h, moves)` makes a title bar draggable. The travel accumulates in
   `key:x` and `key:y`; naming what the drag `moves` lets each step repaint only where the window was
   and where it goes instead of the page.
-- `ui.withPresentation(transform, pivotX, pivotY, painter)` paints any group through a transform,
+- `ui.paintTransformed(transform, pivotX, pivotY, painter)` paints any group through a transform,
   editors, sliders and scroll viewports included, for an open, close or minimize effect. Nothing
   inside takes input while presented; paint the group normally once the transition settles.
 - `screen.requestFocus(id)` focuses a control as soon as a paint registers it, such as a search

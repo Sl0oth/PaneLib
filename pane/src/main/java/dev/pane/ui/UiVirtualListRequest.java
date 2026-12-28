@@ -24,13 +24,13 @@ final class UiVirtualListRequest {
     final double nativeScale;
     final float offsetX;
     final float offsetY;
-    final BiConsumer<UiContext, UiVirtualItem> painter;
+    final BiConsumer<UiContext, UiListItem> painter;
 
     UiVirtualListRequest(String id, UiRect viewport, int itemCount, float rowHeight, float gap,
                          float contentHeight, UiTheme theme, int width, int height, int accent,
                          UiRect content, Map<String, Object> state, double nativeScale,
                          float offsetX, float offsetY,
-                         BiConsumer<UiContext, UiVirtualItem> painter) {
+                         BiConsumer<UiContext, UiListItem> painter) {
         this.id = id;
         this.viewport = viewport.translate(offsetX, offsetY);
         this.itemCount = itemCount;
@@ -52,7 +52,7 @@ final class UiVirtualListRequest {
     UiVirtualListRequest(String id, UiRect viewport, int itemCount, float rowHeight, float gap,
                          float contentHeight, UiTheme theme, int width, int height, int accent,
                          UiRect content, Map<String, Object> state, double nativeScale,
-                         float offsetX, float offsetY, BiConsumer<UiContext, UiVirtualItem> painter,
+                         float offsetX, float offsetY, BiConsumer<UiContext, UiListItem> painter,
                          Map<String, Double> scrollOffsets) {
         this(id, viewport, itemCount, rowHeight, gap, contentHeight, theme, width, height, accent,
             content, state, nativeScale, offsetX, offsetY, painter);
@@ -89,7 +89,7 @@ final class UiVirtualListRequest {
             output.menus(), output.dialogs(), dynamic.animationClock(), nativeScale,
             offsetX, offsetY, null, null).withInteractions(rowInteractions);
         canvas.withTranslation(offsetX, offsetY,
-            () -> painter.accept(row, new UiVirtualItem(index, rawBounds)));
+            () -> painter.accept(row, new UiListItem(index, rawBounds)));
         motionRead |= rowInteractions.live.motionRead;
         output.buttons().putAll(rowInteractions.buttons);
         output.narrations().putAll(rowInteractions.live.narrations);

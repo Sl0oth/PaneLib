@@ -21,7 +21,7 @@ final class GameMenusAuditTest {
             }
             if(System.nanoTime()<until||c.gui.overlay()!=null)return;
             switch(stage++){
-                case 0->{capture(c,"skydrop-lobby");check(!screen.rasterQuality().upscaled(),"full-resolution surface");check(screen.performanceSnapshot().nativeEntityCount()==1,"player preview is drawn");paints=screen.paintCount();waitFor(700);return;}
+                case 0->{capture(c,"skydrop-lobby");check(!screen.rasterQuality().upscaled(),"full-resolution surface");check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"player preview is drawn");paints=screen.paintCount();waitFor(700);return;}
                 case 1->{check(screen.paintCount()>paints+10,"the pulsing Play button and turning rays keep repainting: "+(screen.paintCount()-paints));
                     var tab=screen.regionBounds("tab:SHOP").orElseThrow();clickAt(tab.x()+3,tab.y()+3);}
                 case 2->{check(screen.stringValue("tab","LOBBY").equals("LOBBY"),"a slanted tab's cut-away corner takes no click");click("play");}

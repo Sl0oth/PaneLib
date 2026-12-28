@@ -1,18 +1,14 @@
 package example.pane;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.pane.ui.*;
 import java.nio.file.Path;
 import java.util.Map;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 /** A complete consumer with real persistence, no demo classes or library source dependency. */
@@ -25,15 +21,12 @@ public final class FirstScreenClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        var category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("pane_example", "settings"));
-        var open = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.pane_example.open", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, category));
+        UiHotkey.register("PaneLib example settings", GLFW.GLFW_KEY_H, () -> show(Minecraft.getInstance(), null));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             // Open once at the title screen so trying the example needs no world.
             if (!opened && client.gui.screen() instanceof TitleScreen) {
                 opened = true; show(client, client.gui.screen());
             }
-            while (open.consumeClick()) show(client, client.gui.screen());
             if (smoke != null) smoke.tick(client, screen, this::show);
         });
     }
@@ -52,8 +45,8 @@ public final class FirstScreenClient implements ClientModInitializer {
                 ui.toggle("hints", x + width - 48, 136, true);
                 g.text("Volume (arrows adjust; Home/End select limits)", x, 184, 11, ui.theme().mutedText());
                 ui.slider("volume", x, 209, width, 0, 100, 50);
-                ui.button("save", "Save", "save", new UiRect(x, 252, 100, 32), UiContext.ButtonStyle.PRIMARY);
-                ui.button("cancel", "Cancel", "cancel", new UiRect(x + 112, 252, 100, 32), UiContext.ButtonStyle.GHOST);
+                ui.button("save", "Save", new UiRect(x, 252, 100, 32), UiButtonRole.PRIMARY);
+                ui.button("cancel", "Cancel", new UiRect(x + 112, 252, 100, 32), UiButtonRole.GHOST);
                 g.text(ui.stringValue("status", "Tab moves focus. Escape returns to the previous screen."),
                     x, 308, 11, ui.theme().mutedText());
             })).build();

@@ -85,7 +85,7 @@ public final class InWorldShowcase {
             boolean on=i==selected, hover=ui.hovered("slot-hit"+i);
             g.roundRect(on?0xFF1E2A1C:hover?0xFF171B1F:SLOT,sx,sy,cell,cell,8);
             g.strokeRoundRect(on?ACCENT:SLOT_RIM,on?1.5F:1,sx+.5F,sy+.5F,cell-1,cell-1,8);
-            ui.hit("slot-hit"+i,"select:"+i,sx,sy,cell,cell);
+            ui.clickArea("slot-hit"+i,"select:"+i,sx,sy,cell,cell);
             ui.tooltip("slot-hit"+i,NAMES[i]);
             ui.nativeSlot("slot"+i,sx+cell*.18F,sy+cell*.18F,cell*.64F,cell*.64F);
             ui.nativeSlot("count"+i,sx+4,sy+cell-15,cell-8,10);
@@ -98,8 +98,8 @@ public final class InWorldShowcase {
         float ry=by+102;
         ui.toggle("autosort","autosort",x,ry+5,true);
         g.text("Auto-sort",x+52,ry+9,13,INK,Font.PLAIN,FONT);
-        ui.button("equip","Equip kit","equip",x+w-112,ry,112,34,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED);
-        ui.button("reset","Reset","reset",x+w-206,ry,86,34,UiContext.ButtonStyle.SECONDARY,UiContext.Shape.ROUNDED);
+        ui.button("equip","Equip kit","equip",x+w-112,ry,112,34,UiButtonRole.PRIMARY,UiCorners.ROUNDED);
+        ui.button("reset","Reset","reset",x+w-206,ry,86,34,UiButtonRole.SECONDARY,UiCorners.ROUNDED);
     }
 
     private static void waypoints(UiContext ui, float x, float y, float w, float h) {
@@ -121,10 +121,10 @@ public final class InWorldShowcase {
             g.text(p.x()+", "+p.y()+", "+p.z(),x+40,ry+26,11,FAINT,Font.PLAIN,FONT);
             String d=Math.round(distance(p))+" m";
             g.text(d,x+w-15-g.textWidth(d,14,Font.BOLD,FONT),ry+14,14,i==0?ACCENT:MUTED,Font.BOLD,FONT);
-            ui.hit("wp"+i,"go",x,ry,w,46);
+            ui.clickArea("wp"+i,"go",x,ry,w,46);
             ry+=52;
         }
-        ui.button("mark","Mark this spot","mark",x,ry+6,w,34,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED);
+        ui.button("mark","Mark this spot","mark",x,ry+6,w,34,UiButtonRole.PRIMARY,UiCorners.ROUNDED);
     }
 
     private static void settings(UiContext ui, float x, float y, float w) {

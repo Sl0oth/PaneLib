@@ -273,7 +273,7 @@ public final class SkydropShowcase {
             g.strokeCircle(0xFF263079,14,cx,cy,70);g.path().arc(cx,cy,70,-90,sweep).stroke(i==2?d.accent:0xFF58A6FF,14,true);
             d.centeredTitle(Math.round(rate[i]*100)+"%",cx,cy,30,WHITE);g.centeredText(mode[i],cx,cy+100,12,MUTED,Font.BOLD,FONT);}
         d.panel(660,170,588,434);d.text("RECENT MATCHES",676,184,14,WHITE);
-        ui.variableList("matches",new UiRect(668,212,572,382),40,i->i%4==0?74:46,6,(row,item)->{var c=row.canvas();UiRect b=item.bounds();int n=item.index();int place=1+(n*7+3)%40;boolean win=place==1||n%13==0;
+        ui.list("matches",new UiRect(668,212,572,382),40,i->i%4==0?74:46,6,(row,item)->{var c=row.canvas();UiRect b=item.bounds();int n=item.index();int place=1+(n*7+3)%40;boolean win=place==1||n%13==0;
             c.slantRect(win?0xFF3A3410:0xFF182160,b.x()+4,b.y(),b.width()-12,b.height(),10);if(win)c.slantRect(d.accent,b.x()+4,b.y(),10,b.height(),6);
             c.text(win?"VICTORY":"#"+place,b.x()+34,b.y()+(b.height()>60?12:14),b.height()>60?24:15,win?d.accent:WHITE,Font.BOLD,FONT);
             c.text(MODES.get(n%4).label()+"  ·  "+(n%9)+" eliminations  ·  "+(4+n%17)+":"+String.format("%02d",n*37%60),b.x()+150,b.y()+b.height()/2-7,12,MUTED,Font.PLAIN,FONT);
@@ -283,7 +283,7 @@ public final class SkydropShowcase {
 
     private static void settings(D d){
         var g=d.g;var ui=d.ui;float x=d.w-470;
-        g.fill(0x80040824,0,0,d.w,d.h);ui.hit("settings-scrim","settings",0,0,x,d.h);
+        g.fill(0x80040824,0,0,d.w,d.h);ui.clickArea("settings-scrim","settings",0,0,x,d.h);
         g.shadow(0xA0040824,30,-8,0,x,0,470,d.h,0);g.fill(0xFF101848,x,0,470,d.h);g.fill(d.accent,x,0,4,d.h);
         d.title("SETTINGS",x+28,24,30,WHITE);
         ui.form("settings-form",new UiRect(x+24,84,422,d.h-150),form->form

@@ -27,9 +27,9 @@ final class PopupTriggerAuditTest {
     private MouseButtonEvent held;
     private UiRect anchor;
     PopupTriggerAuditTest(){for(int i=0;i<80;i++)many.add(new UiMenuItem("item-"+i,"Menu item "+i,"item-"+i));}
-    private UiScreen create(){return new UiScreen(UiDocument.builder("Popup trigger audit").shell(UiShell.NONE)
+    private UiScreen create(){return UiScreen.create(UiDocument.builder("Popup trigger audit").shell(UiShell.NONE)
         .scaling(UiScaling.fixed()).tooltipDelayMillis(60000)
-        .page(new UiPage("main","Main","",0xFFFFCC44,this::paint)).build(),null,(kind,key,value)->events.add(kind+":"+key+":"+value));}
+        .page(new UiPage("main","Main","",0xFFFFCC44,this::paint)).build(),(owner,event)->events.add(event.type().name().toLowerCase(java.util.Locale.ROOT)+":"+event.key()+":"+event.value()));}
     private void paint(UiContext ui){
         var g=ui.canvas();g.fill(0xFF151A17,0,0,ui.width(),ui.height());g.text("POPUP TRIGGER API",24,15,20,0xFFF4E6BB);
         ui.menuButton("styled","Styled menu",24,55,220,42,STYLE,enabled,many,MENU);
@@ -42,7 +42,7 @@ final class PopupTriggerAuditTest {
         ui.withTransform(new UiTransform(330,90,1.2F,1.2F,8,1),0,0,moved->
             moved.paintedMenuButton("transformed","Transformed menu",0,0,180,36,2,true,ITEMS,MENU,(c,state)->custom(c,state,0,0,180,36)));
         ui.scroll("clipped",new UiRect(330,185,220,90),200,sc->sc.menuButton("clip-menu","Scrolled menu",330,205,210,42,STYLE,ITEMS,MENU));
-        ui.virtualList("rows",new UiRect(330,315,240,150),10000,40,2,(row,item)->{
+        ui.list("rows",new UiRect(330,315,240,150),10000,40,2,(row,item)->{
             var b=item.bounds();row.paintedMenuButton("row-menu-"+item.index(),"Row "+item.index(),b.x(),b.y(),220,36,2,true,ITEMS,MENU,
                 (c,state)->custom(c,state,b.x(),b.y(),220,36));
         });
@@ -71,7 +71,7 @@ final class PopupTriggerAuditTest {
                 case 3->{check(screen.openMenuId().orElse("").equals("custom"),"custom menu opens on pointer release");
                     check(Math.abs(screen.regionBounds("menu:custom:first").orElseThrow().height()-32)<.1,"custom trigger keeps independent popup row style");
                     key(GLFW.GLFW_KEY_END);key(GLFW.GLFW_KEY_ENTER);check(events.contains("action:last:"),"custom menu keyboard selection dispatches consumer action");}
-                case 4->{check(screen.focusedId().orElse("").equals("custom")&&screen.popupRetainedPixels()==0,"selection restores trigger focus and releases popup");
+                case 4->{check(screen.focusedId().orElse("").equals("custom")&&screen.diagnostics().popupRetainedPixels()==0,"selection restores trigger focus and releases popup");
                     screen.focus("styled");key(GLFW.GLFW_KEY_SPACE);}
                 case 5->{check(screen.openMenuId().orElse("").equals("styled"),"styled trigger opens from Space");key(GLFW.GLFW_KEY_ESCAPE);}
                 case 6->{check(screen.focusedId().orElse("").equals("styled"),"Escape restores styled trigger focus");
@@ -93,22 +93,22 @@ final class PopupTriggerAuditTest {
                 case 17->{var b=screen.regionBounds("menu-body:clip-menu").orElseThrow();check(Math.abs(b.x()-anchor.x())<1&&b.y()>=anchor.bottom(),"scrolled trigger popup uses visible anchor");key(GLFW.GLFW_KEY_ESCAPE);click("row-menu-0");}
                 case 18->{check(screen.openMenuId().orElse("").equals("row-menu-0")&&screen.regionBounds("menu:row-menu-0:first").isPresent(),"custom virtual-row trigger opens native popup");
                     check(screen.buttonState("row-menu-0").orElseThrow().label().equals("Row 0"),"retained virtual row preserves semantic label");key(GLFW.GLFW_KEY_ESCAPE);}
-                case 19->{rowRasters=screen.virtualRowRasterCount();screen.scrollVirtualItemIntoView("rows",9999);}
-                case 20->{long jumpRows=screen.virtualRowRasterCount()-rowRasters;System.out.println("[PopupTriggerCost] jumpRows="+jumpRows+" cachedRows="+screen.virtualCachedRows("rows"));
-                    check(jumpRows<=20&&screen.virtualCachedRows("rows")<=12,"10000-row end jump rasterizes and retains a bounded row window");click("row-menu-9999");}
+                case 19->{rowRasters=screen.diagnostics().virtualRowRasterCount();screen.scrollToItem("rows",9999);}
+                case 20->{long jumpRows=screen.diagnostics().virtualRowRasterCount()-rowRasters;System.out.println("[PopupTriggerCost] jumpRows="+jumpRows+" cachedRows="+screen.diagnostics().virtualCachedRows("rows"));
+                    check(jumpRows<=20&&screen.diagnostics().virtualCachedRows("rows")<=12,"10000-row end jump rasterizes and retains a bounded row window");click("row-menu-9999");}
                 case 21->{check(screen.openMenuId().orElse("").equals("row-menu-9999"),"recycled virtual row has working popup trigger");key(GLFW.GLFW_KEY_ESCAPE);click("styled");}
                 case 22->{enabled=false;screen.invalidate();}
-                case 23->{check(screen.openMenuId().isEmpty()&&screen.regionBounds("styled").isEmpty()&&screen.popupRetainedPixels()==0,"disabling open trigger closes popup and removes targets");
+                case 23->{check(screen.openMenuId().isEmpty()&&screen.regionBounds("styled").isEmpty()&&screen.diagnostics().popupRetainedPixels()==0,"disabling open trigger closes popup and removes targets");
                     check(!screen.focus("select")&&!screen.focus("styled-dialog"),"disabled styled selectors and dialogs cannot focus");enabled=true;screen.invalidate();}
                 case 24->{click("styled-dialog");}
                 case 25->{enabled=false;screen.invalidate();}
-                case 26->{check(screen.openDialogId().isEmpty()&&screen.popupRetainedPixels()==0,"disabling active dialog trigger cancels and releases backing");enabled=true;screen.invalidate();pointer(c,800,560);}
+                case 26->{check(screen.openDialogId().isEmpty()&&screen.diagnostics().popupRetainedPixels()==0,"disabling active dialog trigger cancels and releases backing");enabled=true;screen.invalidate();pointer(c,800,560);}
                 case 27->{capture(c,"popup-triggers-styled");baseline();waitMs(800);return;}
                 case 28->{idle("settled triggers");screen.focus("styled");key(GLFW.GLFW_KEY_ENTER);pointer(c,800,560);}
-                case 29->{check(screen.popupRetainedPixels()>0&&screen.popupRetainedPixels()<(long)screen.rasterQuality().pixelWidth()*screen.rasterQuality().pixelHeight(),"styled popup keeps cropped backing");baseline();waitMs(800);return;}
+                case 29->{check(screen.diagnostics().popupRetainedPixels()>0&&screen.diagnostics().popupRetainedPixels()<(long)screen.rasterQuality().pixelWidth()*screen.rasterQuality().pixelHeight(),"styled popup keeps cropped backing");baseline();waitMs(800);return;}
                 case 30->{idle("open styled menu");var b=screen.regionBounds("menu-body:styled").orElseThrow();screen.mouseScrolled(b.centerX()/screen.layoutScale(),b.centerY()/screen.layoutScale(),0,-8);}
-                case 31->{check(screen.paintCount()==paints&&screen.popupUploadPixels()>uploads,"popup wheel updates only cropped popup, not page");
-                    check(screen.virtualRowRasterCount()==rowRasters&&screen.virtualRowUploadPixels()==rowUploads,"popup wheel does not rerasterize virtual rows");
+                case 31->{check(screen.paintCount()==paints&&screen.diagnostics().popupUploadPixels()>uploads,"popup wheel updates only cropped popup, not page");
+                    check(screen.diagnostics().virtualRowRasterCount()==rowRasters&&screen.diagnostics().virtualRowUploadPixels()==rowUploads,"popup wheel does not rerasterize virtual rows");
                     c.getWindow().setWindowed(850,620);waitMs(800);return;}
                 case 32->{var b=screen.regionBounds("menu-body:styled").orElseThrow();check(b.x()>=0&&b.y()>=0&&b.right()<=screen.rasterQuality().layoutWidth()&&b.bottom()<=screen.rasterQuality().layoutHeight(),"styled popup remains bounded after resize");
                     key(GLFW.GLFW_KEY_END);key(GLFW.GLFW_KEY_ENTER);check(events.contains("action:item-79:"),"resized styled menu selects last item with keyboard");pointer(c,800,560);}
@@ -117,8 +117,8 @@ final class PopupTriggerAuditTest {
             waitMs(400);
         }catch(Throwable e){e.printStackTrace();System.out.println("[PopupTriggerTest] complete FAIL "+e);done=true;c.stop();}
     }
-    private void baseline(){paints=screen.paintCount();uploads=screen.popupUploadPixels();allocations=screen.performanceSnapshot().retainedTextureAllocations();rowUploads=screen.virtualRowUploadPixels();rowRasters=screen.virtualRowRasterCount();}
-    private void idle(String label){check(screen.paintCount()==paints&&screen.popupUploadPixels()==uploads&&screen.performanceSnapshot().retainedTextureAllocations()==allocations&&screen.virtualRowUploadPixels()==rowUploads&&screen.virtualRowRasterCount()==rowRasters,label+" causes zero extra paints/uploads/texture allocations");}
+    private void baseline(){paints=screen.paintCount();uploads=screen.diagnostics().popupUploadPixels();allocations=screen.diagnostics().performanceSnapshot().retainedTextureAllocations();rowUploads=screen.diagnostics().virtualRowUploadPixels();rowRasters=screen.diagnostics().virtualRowRasterCount();}
+    private void idle(String label){check(screen.paintCount()==paints&&screen.diagnostics().popupUploadPixels()==uploads&&screen.diagnostics().performanceSnapshot().retainedTextureAllocations()==allocations&&screen.diagnostics().virtualRowUploadPixels()==rowUploads&&screen.diagnostics().virtualRowRasterCount()==rowRasters,label+" causes zero extra paints/uploads/texture allocations");}
     private void check(boolean ok,String label){checks++;failed|=!ok;System.out.println("[PopupTriggerTest] "+label+": "+(ok?"PASS":"FAIL"));}
     private void waitMs(long ms){deadline=System.nanoTime()+ms*1_000_000L;}
     private void key(int key){screen.keyPressed(new KeyEvent(key,0,0));}

@@ -191,7 +191,7 @@ public final class GmailShowcase {
     private static void composer(UiContext ui,Model m,float left,float right,float h){
         var g=ui.canvas();float cw=Math.min(520,right-left-24),x=right-cw-14,y=Math.max(120,h-530),ch=h-y-16;
         g.shadow(0x35000000,18,0,2,x,y,cw,ch,12);
-        ui.hit("compose-surface","compose-surface",x,y,cw,ch);g.roundRect(WHITE,x,y,cw,ch,10);g.roundRect(SEARCH,x,y,cw,40,10);g.fill(SEARCH,x,y+20,cw,20);
+        ui.clickArea("compose-surface","compose-surface",x,y,cw,ch);g.roundRect(WHITE,x,y,cw,ch,10);g.roundRect(SEARCH,x,y,cw,40,10);g.fill(SEARCH,x,y+20,cw,20);
         text(g,"New Message",x+16,y+13,14,INK,true);control(ui,"close-compose","close",x+cw-36,y+4);
         ui.textField("to","to","Recipients",x+8,y+48,cw-16,35,"",256,COMPOSER_INPUT);
         ui.textField("subject","subject","Subject",x+8,y+89,cw-16,35,"",256,COMPOSER_INPUT);

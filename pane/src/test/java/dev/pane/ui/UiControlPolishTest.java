@@ -24,7 +24,7 @@ class UiControlPolishTest {
 
     @Test void aDangerButtonTakesItsColourFromTheTheme() {
         java.util.function.Consumer<UiContext> button = ui ->
-            ui.button("delete", "", "delete", 10, 10, 100, 40, UiContext.ButtonStyle.DANGER, UiContext.Shape.SQUARE);
+            ui.button("delete", "", "delete", 10, 10, 100, 40, UiButtonRole.DANGER, UiCorners.SQUARE);
         paint(UiTheme.dark(), button);
         assertEquals(0xFF3A1D20, image.getRGB(60, 20), "a theme that never set danger keeps the stock red");
         paint(UiTheme.dark().withDanger(0xFF00C853), button);

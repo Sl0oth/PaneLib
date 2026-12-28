@@ -24,7 +24,7 @@ ui.withTransform(UiTransform.identity()
     .opacity(enter), centerX, centerY, moved -> {
         moved.canvas().roundRect(0xC0163D57, x, y, width, height, 14);
         moved.button("card-open", "Open", "open-card", x + 12, y + height - 38, width - 24, 26,
-            UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+            UiButtonRole.PRIMARY, UiCorners.ROUNDED);
     });
 ```
 
@@ -78,7 +78,7 @@ moved.canvas().cachedLayer(labelCache, contentRevision,
     new UiRect(x, y, 320, 100), label -> {
         label.text("Field instrument", x + 16, y + 14, 14, 0xFFF0F9FF);
     });
-moved.hit("instrument", "open", x, y, width, height);
+moved.clickArea("instrument", "open", x, y, width, height);
 ```
 
 The callback runs only when its immutable revision, physical size, or raster-quality bucket changes.

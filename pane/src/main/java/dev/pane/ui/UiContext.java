@@ -9,31 +9,6 @@ import java.util.function.BiConsumer;
 /** Drawing, state, hit testing, and native-overlay registration for one page paint. */
 public final class UiContext {
     static final String INTERNAL_ACTION_PREFIX = "\u0000pane:";
-    /**
-     * Colour role of a default button: the accent, a raised neutral, no background, or a destructive red.
-     * This picks one of Pane's four built-in looks; {@link UiButtonStyle} is the separate, fully custom recipe.
-     */
-    public enum ButtonStyle {
-        /** Filled with the page accent. */
-        PRIMARY,
-        /** A raised neutral surface. */
-        SECONDARY,
-        /** No background until hovered. */
-        GHOST,
-        /** A dark red fill, for destructive actions. */
-        DANGER
-    }
-    /** Corner shape of a default button, from square corners to a full pill. */
-    public enum Shape {
-        /** Nearly square corners, two units. */
-        SQUARE,
-        /** The theme's small radius. */
-        ROUNDED,
-        /** The theme's medium radius. */
-        SOFT,
-        /** Fully rounded ends. */
-        PILL
-    }
 
     private static final UiButtonStyle DEFAULT_BUTTON_STYLE = UiButtonStyle.builder().build();
 
@@ -297,7 +272,7 @@ public final class UiContext {
      * {@link #withTransform} nothing inside takes pointer or keyboard input while presented, and
      * native slots are hidden; paint the group normally once the transition settles.
      */
-    public void withPresentation(UiTransform transform, float pivotX, float pivotY, Consumer<UiContext> painter) {
+    public void paintTransformed(UiTransform transform, float pivotX, float pivotY, Consumer<UiContext> painter) {
         transformed(transform, pivotX, pivotY, painter, false);
     }
 
@@ -340,7 +315,7 @@ public final class UiContext {
         for (var entry : bounds.entrySet()) animationBounds.put(entry.getKey(), transformedRect(matrix, entry.getValue()));
         if (!interactive) return;
         if (!scrolls.isEmpty() || !natives.isEmpty() || !covers.isEmpty())
-            throw new IllegalArgumentException("Affine groups support drawing, buttons, sliders and text inputs; keep scrolls and native slots outside, or use withPresentation");
+            throw new IllegalArgumentException("Affine groups support drawing, buttons, sliders and text inputs; keep scrolls and native slots outside, or use paintTransformed");
         java.awt.geom.AffineTransform inverse;
         try { inverse = matrix.createInverse(); }
         catch (java.awt.geom.NoninvertibleTransformException flat) { inverse = null; }
@@ -461,7 +436,7 @@ public final class UiContext {
 
     /**
      * {@link #gpuLayer} for a whole group of controls, such as a window opening, closing or
-     * minimizing: the group is painted once exactly as {@link #withPresentation} would, editors and
+     * minimizing: the group is painted once exactly as {@link #paintTransformed} would, editors and
      * glass included and without taking input, and the GPU animates it from {@code from} (or, for a
      * layer already on screen, from where it is) to {@code target} with no page repaints. Glass in
      * the group reads the page behind it as that page was painted. The layer draws above the page.
@@ -477,7 +452,7 @@ public final class UiContext {
                 from, target, durationMillis, easing, inputClip, canvas, layer -> painter.accept(detached(layer))));
             return;
         }
-        withPresentation(target, bounds.centerX(), bounds.centerY(), painter);
+        paintTransformed(target, bounds.centerX(), bounds.centerY(), painter);
     }
 
     /**
@@ -604,7 +579,7 @@ public final class UiContext {
     public void setValue(String key, Object value) { state.put(key, value); }
 
     /** Registers a consumer control. Built-in popup/toast ID namespaces are reserved. */
-    public void hit(String id, String action, float x, float y, float width, float height) {
+    public void clickArea(String id, String action, float x, float y, float width, float height) {
         addHit(id, action, x, y, width, height, x, width);
     }
 
@@ -734,21 +709,21 @@ public final class UiContext {
     }
 
     /**
-     * A scrolling grid backed by the same bounded row atlas as {@link #virtualList}.
+     * A scrolling grid backed by the same bounded row atlas as {@link #list}.
      * The painter gets the flat item index and its cell. Use {@link UiGrid#rowOf} when
      * revealing or invalidating a row on the screen. Choose a row height of at least one.
      */
-    public void virtualGrid(String id, UiGrid grid, int itemCount, BiConsumer<UiContext, UiVirtualItem> painter) {
+    public void list(String id, UiGrid grid, int itemCount, BiConsumer<UiContext, UiListItem> painter) {
         java.util.Objects.requireNonNull(grid, "grid");
         java.util.Objects.requireNonNull(painter, "painter");
         if (!(grid.rowHeight() >= 1) || !Float.isFinite(grid.rowHeight() + grid.rowGap()))
             throw new IllegalArgumentException("Grid needs a finite row height of at least one and a finite gap");
-        virtualList(id, grid.bounds(), grid.rows(itemCount), grid.rowHeight(), grid.rowGap(), (row, item) -> {
+        list(id, grid.bounds(), grid.rows(itemCount), grid.rowHeight(), grid.rowGap(), (row, item) -> {
             int start = item.index() * grid.columns();
             int end = start + Math.min(itemCount - start, grid.columns());
             for (int i = start; i < end; i++) {
                 int firstHit = row.hitRegions.size();
-                painter.accept(row, new UiVirtualItem(i, grid.cell(i)));
+                painter.accept(row, new UiListItem(i, grid.cell(i)));
                 // A card's position is its flat index, even when several share one GPU row.
                 for (int h = firstHit; h < row.hitRegions.size(); h++) {
                     String target = row.hitRegions.get(h).id();
@@ -768,14 +743,14 @@ public final class UiContext {
      * those rows in a GPU atlas, moves them without repainting page chrome, and uploads only rows
      * that enter the cache or are explicitly invalidated.
      */
-    public void virtualList(String id, UiRect viewport, int itemCount, float rowHeight, float gap,
-                            BiConsumer<UiContext, UiVirtualItem> painter) {
-        virtualList(id, viewport, itemCount, rowHeight, gap, UiScrollFollow.NONE, painter);
+    public void list(String id, UiRect viewport, int itemCount, float rowHeight, float gap,
+                            BiConsumer<UiContext, UiListItem> painter) {
+        list(id, viewport, itemCount, rowHeight, gap, UiScrollFollow.NONE, painter);
     }
 
     /** Virtual-list equivalent of scroll's end-follow policy; empty lists register a zero extent. */
-    public void virtualList(String id, UiRect viewport, int itemCount, float rowHeight, float gap,
-                            UiScrollFollow follow, BiConsumer<UiContext, UiVirtualItem> painter) {
+    public void list(String id, UiRect viewport, int itemCount, float rowHeight, float gap,
+                            UiScrollFollow follow, BiConsumer<UiContext, UiListItem> painter) {
         java.util.Objects.requireNonNull(follow, "follow");
         if (id == null || id.isBlank() || viewport == null || painter == null || itemCount < 0) return;
         rowHeight = Math.max(1, rowHeight);
@@ -808,7 +783,7 @@ public final class UiContext {
                 for (int index = first; index < last; index++) {
                     UiRect bounds = new UiRect(viewport.x(), viewport.y() + index * stride,
                         viewport.width(), finalRowHeight);
-                    painter.accept(scrolled, new UiVirtualItem(index, bounds));
+                    painter.accept(scrolled, new UiListItem(index, bounds));
                 }
             }));
 
@@ -958,11 +933,11 @@ public final class UiContext {
      * A scrolling list whose rows have different heights, such as chat messages or cards with wrapped
      * text. {@code heightOf} gives each row's height from its index and is asked for every row on each
      * paint, so keep it cheap (cache measured text). Only the rows in view, and one past each edge so
-     * Tab can walk on through the list, are painted. Unlike {@link #virtualList}, rows repaint with the
+     * Tab can walk on through the list, are painted. Unlike {@link #list}, rows repaint with the
      * page while scrolling.
      */
-    public void variableList(String id, UiRect viewport, int itemCount, java.util.function.IntToDoubleFunction heightOf,
-                             float gap, BiConsumer<UiContext, UiVirtualItem> painter) {
+    public void list(String id, UiRect viewport, int itemCount, java.util.function.IntToDoubleFunction heightOf,
+                             float gap, BiConsumer<UiContext, UiListItem> painter) {
         java.util.Objects.requireNonNull(heightOf, "heightOf");
         java.util.Objects.requireNonNull(painter, "painter");
         if (id == null || id.isBlank() || viewport == null) return;
@@ -977,7 +952,7 @@ public final class UiContext {
             while (last < count && (last <= first || tops[last - 1] < offset + viewport.height())) last++;
             for (int index = first; index < last; index++) {
                 float height = tops[index + 1] - tops[index] - spacing;
-                painter.accept(inner, new UiVirtualItem(index, new UiRect(viewport.x(), viewport.y() + tops[index], viewport.width(), height)));
+                painter.accept(inner, new UiListItem(index, new UiRect(viewport.x(), viewport.y() + tops[index], viewport.width(), height)));
             }
         });
     }
@@ -1089,9 +1064,9 @@ public final class UiContext {
         controlStroke(theme.border(), .75F, x, y, width, height, radius);
     }
 
-    /** A default button: {@code action} reaches the event listener when it is clicked or activated from the keyboard. */
+    /** A default button: {@code action} reaches the event handler when it is clicked or activated from the keyboard. */
     public void button(String id, String label, String action, float x, float y, float width, float height,
-                       ButtonStyle style, Shape shape) {
+                       UiButtonRole style, UiCorners shape) {
         java.awt.Shape outline = drawDefaultButton(id, label, x, y, width, height, style, shape);
         describe(id, UiNarration.Role.BUTTON, label, null);
         styledHit(id, action, x, y, width, height, outline);
@@ -1103,7 +1078,20 @@ public final class UiContext {
      */
     public void button(String id, String label, String action, float x, float y, float width, float height) {
         if (interactions.buttonStyle != null) button(id, label, action, x, y, width, height, interactions.buttonStyle);
-        else button(id, label, action, x, y, width, height, ButtonStyle.SECONDARY, Shape.ROUNDED);
+        else button(id, label, action, x, y, width, height, UiButtonRole.SECONDARY, UiCorners.ROUNDED);
+    }
+
+    /** A button whose id is its action: {@code ui.button("save", "Save", x, y, 88, 32)}. */
+    public void button(String action, String label, float x, float y, float width, float height) {
+        button(action, label, action, x, y, width, height);
+    }
+
+    /** As {@link #button(String, String, float, float, float, float)}, filling {@code bounds}. */
+    public void button(String action, String label, UiRect bounds) { button(action, label, action, bounds); }
+
+    /** As {@link #button(String, String, UiRect)}, in one of the four built-in looks. */
+    public void button(String action, String label, UiRect bounds, UiButtonRole role) {
+        button(action, label, action, bounds, role);
     }
 
     /** As {@link #button(String, String, String, float, float, float, float)}, filling {@code bounds}, such as a layout cell. */
@@ -1112,8 +1100,8 @@ public final class UiContext {
     }
 
     /** A rounded default button of colour role {@code style} filling {@code bounds}. */
-    public void button(String id, String label, String action, UiRect bounds, ButtonStyle style) {
-        button(id, label, action, bounds.x(), bounds.y(), bounds.width(), bounds.height(), style, Shape.ROUNDED);
+    public void button(String id, String label, String action, UiRect bounds, UiButtonRole style) {
+        button(id, label, action, bounds.x(), bounds.y(), bounds.width(), bounds.height(), style, UiCorners.ROUNDED);
     }
 
     /** A completely restylable button for design systems that do not use Pane's defaults. */
@@ -1312,23 +1300,23 @@ public final class UiContext {
 
     /** Compact code-drawn icon button with the same input and focus behavior as a text button. */
     public void iconButton(String id, UiIcon icon, String action, float x, float y, float size,
-                           ButtonStyle style, Shape shape) {
+                           UiButtonRole style, UiCorners shape) {
         boolean hover = hovered(id), down = pressed(id);
         UiRect repaintBounds = controlRepaintBounds(x, y, size, size, 4);
         float hoverAmount = animate("icon-button:" + id + ":hover", hover, 120, UiEasing.PAPER, repaintBounds);
         float pressAmount = animate("icon-button:" + id + ":press", down, 90, UiEasing.PAPER, repaintBounds);
         float radius = radius(shape, size);
-        int fill = UiCanvas.mix(fill(style), 0xFFFFFFFF, (style == ButtonStyle.GHOST ? .06F : .08F) * hoverAmount);
+        int fill = UiCanvas.mix(fill(style), 0xFFFFFFFF, (style == UiButtonRole.GHOST ? .06F : .08F) * hoverAmount);
         fill = UiCanvas.mix(fill, 0xFF000000, .12F * pressAmount);
         int iconColor = foreground(style);
-        UiShape outlineShape = shape == Shape.ROUNDED || shape == Shape.SOFT ? interactions.controlShape : null;
+        UiShape outlineShape = shape == UiCorners.ROUNDED || shape == UiCorners.SOFT ? interactions.controlShape : null;
         UiPath outline = outlineShape == null ? null : outlineShape.outline(canvas, x, y, size, size);
         if (outline == null) {
             canvas.roundRect(fill, x, y, size, size, radius);
-            if (style != ButtonStyle.GHOST) canvas.strokeRoundRect(theme.border(), .8F, x, y, size, size, radius);
+            if (style != UiButtonRole.GHOST) canvas.strokeRoundRect(theme.border(), .8F, x, y, size, size, radius);
         } else {
             outline.fill(fill);
-            if (style != ButtonStyle.GHOST) canvas.strokeShape(theme.border(), .8F, x, y, size, size, outlineShape);
+            if (style != UiButtonRole.GHOST) canvas.strokeShape(theme.border(), .8F, x, y, size, size, outlineShape);
         }
         if (icon != null) icon.draw(canvas, iconColor, x + size * .25F, y + size * .25F, size * .5F, 1.6F);
         if (focused(id)) {
@@ -1376,7 +1364,7 @@ public final class UiContext {
     /** A normal button whose click toggles a boolean state value. */
     public void toggleButton(String id, String key, String offLabel, String onLabel,
                              float x, float y, float width, float height, boolean fallback,
-                             ButtonStyle offStyle, ButtonStyle onStyle, Shape shape) {
+                             UiButtonRole offStyle, UiButtonRole onStyle, UiCorners shape) {
         state.putIfAbsent(key, fallback);
         boolean enabled = booleanValue(key, fallback);
         java.awt.Shape outline = drawDefaultButton(id, enabled ? onLabel : offLabel, x, y, width, height,
@@ -1691,7 +1679,7 @@ public final class UiContext {
             float iconSize = Math.min(10, height * .42F);
             UiIcon.CLOSE.draw(canvas, textColor, x + width - height / 2 - iconSize / 2,
                 y + height / 2 - iconSize / 2, iconSize, 1.2F);
-            hit(id, removeAction, x, y, width, height);
+            clickArea(id, removeAction, x, y, width, height);
         }
         return width;
     }
@@ -2061,16 +2049,16 @@ public final class UiContext {
 
     /**
      * Paints a button that opens a native action menu anchored directly beneath it.
-     * Selecting an item emits its normal action string through the screen event listener.
+     * Selecting an item emits its normal action string through the screen event handler.
      */
     public void menuButton(String id, String label, float x, float y, float width, float height,
-                           ButtonStyle style, Shape shape, List<UiMenuItem> items) {
+                           UiButtonRole style, UiCorners shape, List<UiMenuItem> items) {
         menuButton(id, label, x, y, width, height, style, shape, items, menuStyle());
     }
 
     /** Menu trigger with an independently styled popup. */
     public void menuButton(String id, String label, float x, float y, float width, float height,
-                           ButtonStyle style, Shape shape, List<UiMenuItem> items, UiMenuStyle menuStyle) {
+                           UiButtonRole style, UiCorners shape, List<UiMenuItem> items, UiMenuStyle menuStyle) {
         java.util.Objects.requireNonNull(menuStyle, "menuStyle");
         if (id == null || id.isBlank() || items == null || items.isEmpty()) return;
         button(id, label, internalAction("menu:" + id), x, y, width, height, style, shape);
@@ -2222,7 +2210,7 @@ public final class UiContext {
 
     /** Paints a button that opens a native modal confirmation dialog. */
     public void dialogButton(String id, String label, float x, float y, float width, float height,
-                             ButtonStyle style, Shape shape, UiDialog dialog) {
+                             UiButtonRole style, UiCorners shape, UiDialog dialog) {
         if (id == null || id.isBlank() || dialog == null) return;
         button(id, label, internalAction("dialog:" + id), x, y, width, height, style, shape);
         dialogs.add(new UiDialogRequest(id, dialog));
@@ -2324,7 +2312,7 @@ public final class UiContext {
         canvas.withOpacity(enabled ? 1 : .42F, () -> painter.accept(canvas, state));
         if (state.focused()) drawFocusRing(accent, x - 2, y - 2, width + 4, height + 4, radius + 2);
         if (enabled) {
-            hit(id, action, x, y, width, height);
+            clickArea(id, action, x, y, width, height);
             labelTooltip(id, label);
         }
     }
@@ -2760,20 +2748,20 @@ public final class UiContext {
 
     /** Paints a default button; returns its outline when the control shape replaced its corners, else null. */
     private java.awt.Shape drawDefaultButton(String id, String label, float x, float y, float width, float height,
-                                   ButtonStyle style, Shape shape) {
+                                   UiButtonRole style, UiCorners shape) {
         boolean hover = hovered(id);
         boolean down = pressed(id);
         UiRect repaintBounds = controlRepaintBounds(x, y, width, height, 4);
         float hoverAmount = animate("button:" + id + ":hover", hover, 120, UiEasing.PAPER, repaintBounds);
         float pressAmount = animate("button:" + id + ":press", down, 90, UiEasing.PAPER, repaintBounds);
         float radius = radius(shape, height);
-        UiShape outlineShape = shape == Shape.ROUNDED || shape == Shape.SOFT ? interactions.controlShape : null;
+        UiShape outlineShape = shape == UiCorners.ROUNDED || shape == UiCorners.SOFT ? interactions.controlShape : null;
         int border = switch (style) {
             case PRIMARY -> UiCanvas.mix(accent, 0xFFFFFFFF, .15F);
             case DANGER -> stockDanger() ? 0xFF7B3439 : UiCanvas.mix(theme.surface(), theme.danger(), .5F);
             default -> theme.border();
         };
-        int fill = UiCanvas.mix(fill(style), 0xFFFFFFFF, (style == ButtonStyle.GHOST ? .05F : .08F) * hoverAmount);
+        int fill = UiCanvas.mix(fill(style), 0xFFFFFFFF, (style == UiButtonRole.GHOST ? .05F : .08F) * hoverAmount);
         fill = UiCanvas.mix(fill, 0xFF000000, .12F * pressAmount);
         UiPath outline = outlineShape == null ? null : outlineShape.outline(canvas, x, y, width, height);
         if (outline == null) {
@@ -2789,7 +2777,7 @@ public final class UiContext {
         return outline == null ? null : outline.shape();
     }
 
-    private float radius(Shape shape, float height) {
+    private float radius(UiCorners shape, float height) {
         return switch (shape) {
             case SQUARE -> 2;
             case ROUNDED -> theme.smallRadius();
@@ -2798,7 +2786,7 @@ public final class UiContext {
         };
     }
 
-    private int fill(ButtonStyle style) {
+    private int fill(UiButtonRole style) {
         return switch (style) {
             case PRIMARY -> accent;
             case SECONDARY -> theme.raisedSurface();
@@ -2807,9 +2795,9 @@ public final class UiContext {
         };
     }
 
-    private int foreground(ButtonStyle style) {
-        return style == ButtonStyle.PRIMARY ? theme.accentText()
-            : style == ButtonStyle.DANGER ? stockDanger() ? 0xFFFFB9BD : UiCanvas.mix(theme.danger(), theme.text(), .45F) : theme.text();
+    private int foreground(UiButtonRole style) {
+        return style == UiButtonRole.PRIMARY ? theme.accentText()
+            : style == UiButtonRole.DANGER ? stockDanger() ? 0xFFFFB9BD : UiCanvas.mix(theme.danger(), theme.text(), .45F) : theme.text();
     }
 
     /** A theme that never set its danger colour keeps the reds danger buttons always had. */
@@ -2841,7 +2829,7 @@ public final class UiContext {
      * {@code dismissable}, Escape or a click outside the panel sets {@code key} to false and sends
      * its value event; without it, only your own control can close it. Call it last in the page, so
      * it paints over everything else. Open it with {@code screen.setValue(key, true)}, close it with
-     * {@code false}. Returns whether it is showing. Rows of a {@link #virtualList} inside it take no input.
+     * {@code false}. Returns whether it is showing. Rows of a {@link #list} inside it take no input.
      */
     public boolean modal(String id, String key, float width, float height, boolean dismissable, Consumer<UiContext> painter) {
         java.util.Objects.requireNonNull(painter, "painter");

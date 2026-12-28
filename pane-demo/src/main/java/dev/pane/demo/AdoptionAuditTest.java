@@ -198,7 +198,7 @@ final class AdoptionAuditTest {
                         "owner-aware callback receives PAGE payload and updates its screen");
                     screen.showPage("main");
                     check(pages == 2 && screen.stringValue("visited", "").equals("main"), "owner-aware page events preserve return navigation");
-                    legacyCallbacks(); next(600);
+                    handlers(); next(600);
                 }
                 case 30 -> {
                     paints = screen.paintCount(); MutablePreference.INSTANCE.revision++;
@@ -233,7 +233,7 @@ final class AdoptionAuditTest {
                 ui.textArea("area", "lines", "Notes", 40, 120, 340, 110, "alpha\nbeta", 1000);
                 ui.textField("submit", "draft", "Draft", 420, 120, 250, "draft");
                 ui.button("owner", "Save settings", "save", 40, 260, 150, 34,
-                    UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+                    UiButtonRole.PRIMARY, UiCorners.ROUNDED);
                 g.text("State: " + ui.value("scalar"), 40, 320, 14, 0xFF28231D);
                 g.text("Updates: " + mutable.size(), 40, 345, 14, 0xFF28231D);
                 g.text("Preference revision: " + MutablePreference.INSTANCE.revision, 40, 370, 14, 0xFF28231D);
@@ -253,18 +253,13 @@ final class AdoptionAuditTest {
         }, UiScreenOptions.builder().parent(pause ? null : parent).pauseGame(pause).build());
     }
 
-    private void legacyCallbacks() {
-        int[] typed = {0}, strings = {0};
-        var typedScreen = new UiScreen(screen.document(), NativeOverlayRenderer.NONE, (UiEventHandler) event -> {
-            if (event.type() == UiEventType.PAGE && event.key().equals("other")) typed[0]++;
+    private void handlers() {
+        int[] pages = {0};
+        var handled = UiScreen.create(screen.document(), (owner, event) -> {
+            if (event.type() == UiEventType.PAGE && event.key().equals("other")) pages[0]++;
         });
-        typedScreen.showPage("other");
-        check(typed[0] == 1, "existing one-argument typed event constructor remains compatible");
-        var stringScreen = new UiScreen(screen.document(), NativeOverlayRenderer.NONE, (type, key, value) -> {
-            if (type.equals("page") && key.equals("other")) strings[0]++;
-        });
-        stringScreen.showPage("other");
-        check(strings[0] == 1, "existing three-string event constructor remains compatible");
+        handled.showPage("other");
+        check(pages[0] == 1, "a screen made from a document and a handler reports page switches");
         var noHandler = UiScreen.create(screen.document(), NativeOverlayRenderer.NONE, null);
         noHandler.showPage("other");
         check(noHandler.pageId().equals("other"), "null owner-aware handler is a safe no-op");

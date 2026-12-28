@@ -47,6 +47,7 @@ public final class PaneDemoClient implements ClientModInitializer {
     private final ImeAuditTest imeTest = Boolean.getBoolean("pane.demo.imeTest") ? new ImeAuditTest() : null;
     private final ScreenshotTour screenshotTour = Boolean.getBoolean("pane.demo.screenshotTour") ? new ScreenshotTour() : null;
     private final AdoptionAuditTest adoptionTest = Boolean.getBoolean("pane.demo.adoptionTest") ? new AdoptionAuditTest() : null;
+    private final CollectionAuditTest collectionTest = Boolean.getBoolean("pane.demo.collectionTest") ? new CollectionAuditTest() : null;
     private int startupTicks;
     private boolean demoShown;
 
@@ -55,8 +56,11 @@ public final class PaneDemoClient implements ClientModInitializer {
         java.util.concurrent.CompletableFuture.runAsync(() -> dev.pane.ui.UiCanvas.prewarmFonts());
         ExampleHudController.select(System.getProperty("pane.demo.example", "gallery"));
         if(wayfarerHud!=null)wayfarerHud.init();
+        F3InstrumentPanel.install();
+        TerminalChat.install();
         if (windowHudTest != null) windowHudTest.install();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (collectionTest != null) { collectionTest.tick(client); return; }
             if (adoptionTest != null) { adoptionTest.tick(client); return; }
             if(wayfarerHud!=null){while(TOGGLE_HUD.consumeClick())if(client.gui.screen()==null)wayfarerHud.toggle();wayfarerHud.tick(client);return;}
             if (playerPreviewTest != null) { playerPreviewTest.tick(client); return; }
@@ -90,7 +94,9 @@ public final class PaneDemoClient implements ClientModInitializer {
             if (imeTest != null) { imeTest.tick(client); return; }
             if (performanceTest != null) { performanceTest.tick(client); return; }
             if (!demoShown && ++startupTicks >= 20 && client.gui.screen() instanceof TitleScreen) {
-                if (!ExampleHudController.active()) client.gui.setScreen(ExampleGallery.createScreen(client.gui.screen()));
+                if (Boolean.getBoolean("pane.demo.collection")) {
+                    RidgelineShowcase.create(client.gui.screen(), client.gameDirectory.toPath().resolve("config/ridgeline.properties")).open();
+                } else if (!ExampleHudController.active()) client.gui.setScreen(ExampleGallery.createScreen(client.gui.screen()));
                 demoShown = true;
             }
 

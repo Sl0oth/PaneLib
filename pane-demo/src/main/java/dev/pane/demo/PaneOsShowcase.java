@@ -60,7 +60,7 @@ public final class PaneOsShowcase {
     }
 
     /** Builds the screen object; the performance probe substitutes a measuring subclass. */
-    interface ScreenMaker { UiScreen make(UiDocument document, UiScreenEventHandler handler, UiScreenOptions options); }
+    interface ScreenMaker { UiScreen make(UiDocument document, UiEventHandler handler, UiScreenOptions options); }
 
     public static UiScreen createScreen(Screen parent) {
         return createScreen(parent, (document, handler, options) -> UiScreen.create(document, NativeOverlayRenderer.NONE, handler, options));
@@ -177,7 +177,7 @@ public final class PaneOsShowcase {
             c.cachedLayer(caches.wallpaper, wallRevision, new UiRect(0, 0, w, h), wc -> PaneOsArt.wallpaper(wc, caches.wallpaperArt, wallpaper, look.dark(), w, h, world));
             if (widgets) PaneOsWidgets.paintStatic(c, ui, look, h);
         });
-        ui.hit("desk:bg", "desk:none", 0, MENU_H, w, h - MENU_H);
+        ui.clickArea("desk:bg", "desk:none", 0, MENU_H, w, h - MENU_H);
         ui.contextMenu("desk:bg", List.of(
             new UiMenuItem("folder", "New Folder", "desk:newfolder").shortcut("⇧⌘N"),
             new UiMenuItem("info", "Get Info", "desk:info:desktop").shortcut("⌘I").startsGroup(),
@@ -301,7 +301,7 @@ public final class PaneOsShowcase {
         float r = radius(app);
         g.shadowOutside(active ? 0x5C000000 : 0x30000000, active ? 38 : 24, 0, active ? 20 : 10, f.x(), f.y(), f.width(), f.height(), r);
         if (interactive) {
-            ui.hit(id + ":bg", "front:" + id, f.x(), f.y(), f.width(), f.height());
+            ui.clickArea(id + ":bg", "front:" + id, f.x(), f.y(), f.width(), f.height());
             if (!ui.booleanValue("max:" + id, false))
                 ui.dragArea(id + ":bar", "win:" + id, f.x(), f.y(), f.width(), 52, f.inset(-80));
         }

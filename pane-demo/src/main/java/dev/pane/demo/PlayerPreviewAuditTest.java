@@ -34,7 +34,7 @@ final class PlayerPreviewAuditTest {
                     ui.canvas().fill(0xFFFFD357,x,y+h*.95F,w-40,1);
                     if(!ui.booleanValue("hidden",false))ui.nativeSlot(ids[i],x,y,w-40,h);
                 }
-                ui.dialogButton("modal","Preview coverage",20,ui.height()-35,160,26,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.SQUARE,
+                ui.dialogButton("modal","Preview coverage",20,ui.height()-35,160,26,UiButtonRole.PRIMARY,UiCorners.SQUARE,
                     new UiDialog("Preview coverage", "Native previews must remain behind this dialog.", "OK", "unused", "Cancel", "cancel"));
             })).build(), overlay -> {
                 modalBlocked=overlay.pointerBlocked();
@@ -43,7 +43,7 @@ final class PlayerPreviewAuditTest {
                 overlay.playerPreview("default",null,FIXED);
                 overlay.playerPreview("tracking",WayfarerPlayerPreview.EXPLORER_SKIN,FIXED.followPointer(true));
                 overlay.playerPreview("not-reserved",null);
-            }, event -> {}, UiScreenOptions.builder().backdrop(UiBackdrop.NONE).build());
+            }, null, UiScreenOptions.builder().backdrop(UiBackdrop.NONE).build());
     }
 
     void tick(Minecraft c) {
@@ -65,25 +65,25 @@ final class PlayerPreviewAuditTest {
             switch(stage++) {
                 case 0 -> {
                     check(c.level==null&&c.player==null&&c.getSingleplayerServer()==null,"Wayfarer opens without world/player/server");
-                    check(screen.performanceSnapshot().nativeEntityCount()==1,"Wayfarer uses supported native entity counter");
-                    capture(c,"wayfarer-api-left");paints=screen.paintCount();frames=screen.performanceSnapshot().frameCount();pointer(c,c.getWindow().getScreenWidth()-10);
+                    check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"Wayfarer uses supported native entity counter");
+                    capture(c,"wayfarer-api-left");paints=screen.paintCount();frames=screen.diagnostics().performanceSnapshot().frameCount();pointer(c,c.getWindow().getScreenWidth()-10);
                 }
                 case 1 -> {
                     check(screen.paintCount()==paints,"pointer movement does not repaint retained Wayfarer art");
-                    check(screen.performanceSnapshot().frameCount()>frames&&screen.performanceSnapshot().nativeEntityCount()==1,"native preview continues while UI stays idle");
+                    check(screen.diagnostics().performanceSnapshot().frameCount()>frames&&screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"native preview continues while UI stays idle");
                     capture(c,"wayfarer-api-right"); c.options.guiScale().set(3);c.resizeGui();
                 }
-                case 2 -> {check(screen.performanceSnapshot().nativeEntityCount()==1,"preview submits at GUI scale 3");capture(c,"wayfarer-api-scale3");c.getWindow().setWindowed(960,600);}
-                case 3 -> {check(screen.performanceSnapshot().nativeEntityCount()==1,"preview submits after compact resize");capture(c,"wayfarer-api-compact");screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));check(c.gui.screen() instanceof TitleScreen,"Escape returns to title");screen=WayfarerPreview.openMenu(c);}
-                case 4 -> {check(screen.performanceSnapshot().nativeEntityCount()==1&&c.level==null,"reopening submits a world-free preview");c.getWindow().setWindowed(1440,810);c.options.guiScale().set(originalGuiScale);c.resizeGui();screen=previews();c.gui.setScreen(screen);pointer(c,10);}
-                case 5 -> {check(screen.performanceSnapshot().nativeEntityCount()==4,"wide/slim/default/tracking render; absent slot submits nothing");capture(c,"preview-api-left");leftPointerX=c.mouseHandler.xpos();paints=screen.paintCount();pointer(c,c.getWindow().getScreenWidth()-10);}
+                case 2 -> {check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"preview submits at GUI scale 3");capture(c,"wayfarer-api-scale3");c.getWindow().setWindowed(960,600);}
+                case 3 -> {check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"preview submits after compact resize");capture(c,"wayfarer-api-compact");screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));check(c.gui.screen() instanceof TitleScreen,"Escape returns to title");screen=WayfarerPreview.openMenu(c);}
+                case 4 -> {check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1&&c.level==null,"reopening submits a world-free preview");c.getWindow().setWindowed(1440,810);c.options.guiScale().set(originalGuiScale);c.resizeGui();screen=previews();c.gui.setScreen(screen);pointer(c,10);}
+                case 5 -> {check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==4,"wide/slim/default/tracking render; absent slot submits nothing");capture(c,"preview-api-left");leftPointerX=c.mouseHandler.xpos();paints=screen.paintCount();pointer(c,c.getWindow().getScreenWidth()-10);}
                 case 6 -> {check(Math.abs(c.mouseHandler.xpos()-leftPointerX)>100,"Minecraft receives changed pointer coordinates");check(screen.paintCount()==paints,"tracking needs no retained surface repaint");capture(c,"preview-api-right");click("modal");}
-                case 7 -> {check(screen.openDialogId().isPresent()&&modalBlocked,"modal reports blocked pointer to previews");check(screen.performanceSnapshot().nativeEntityCount()==4,"native previews still submit behind modal");capture(c,"preview-api-modal");screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));screen.setValue("hidden",true);}
-                case 8 -> {check(screen.performanceSnapshot().nativeEntityCount()==0,"removing slots stops all preview submissions");capture(c,"preview-api-hidden");screen.setValue("hidden",false);}
-                case 9 -> {check(screen.performanceSnapshot().nativeEntityCount()==4,"restoring slots resumes previews");c.options.guiScale().set(2);c.resizeGui();}
-                case 10 -> {check(screen.performanceSnapshot().nativeEntityCount()==4,"all skin models render at GUI scale 2");capture(c,"preview-api-scale2");c.options.guiScale().set(originalGuiScale);c.resizeGui();screen=WayfarerPreview.openMenu(c);pointer(c,10);}
-                case 11 -> {check(screen.performanceSnapshot().nativeEntityCount()==1&&c.level==null&&c.player==null&&c.getSingleplayerServer()==null,"final migrated menu still world-free");capture(c,"wayfarer-player-api-final");reload=c.reloadResourcePacks();}
-                case 12 -> {if(!reload.isDone()){stage--;waitFor(200);return;}reload.join();check(screen.performanceSnapshot().nativeEntityCount()==1,"preview survives resource reload");capture(c,"wayfarer-api-reloaded");finish(c);return;}
+                case 7 -> {check(screen.openDialogId().isPresent()&&modalBlocked,"modal reports blocked pointer to previews");check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==4,"native previews still submit behind modal");capture(c,"preview-api-modal");screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));screen.setValue("hidden",true);}
+                case 8 -> {check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==0,"removing slots stops all preview submissions");capture(c,"preview-api-hidden");screen.setValue("hidden",false);}
+                case 9 -> {check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==4,"restoring slots resumes previews");c.options.guiScale().set(2);c.resizeGui();}
+                case 10 -> {check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==4,"all skin models render at GUI scale 2");capture(c,"preview-api-scale2");c.options.guiScale().set(originalGuiScale);c.resizeGui();screen=WayfarerPreview.openMenu(c);pointer(c,10);}
+                case 11 -> {check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1&&c.level==null&&c.player==null&&c.getSingleplayerServer()==null,"final migrated menu still world-free");capture(c,"wayfarer-player-api-final");reload=c.reloadResourcePacks();}
+                case 12 -> {if(!reload.isDone()){stage--;waitFor(200);return;}reload.join();check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"preview survives resource reload");capture(c,"wayfarer-api-reloaded");finish(c);return;}
                 default -> throw new IllegalStateException("Unexpected stage");
             }
             waitFor(800);

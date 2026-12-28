@@ -39,8 +39,7 @@ The public API is every `public` type and member in `dev.pane.ui`. These are not
 - **Exact pixels.** Default looks, antialiasing and colours may be refined, as when beta.2 made
   default tooltip text readable on light themes. Documented geometry, such as where a control's
   hit area is, does not change without notice.
-- **Diagnostics.** Counters and states such as `paintCount()`, `settled()`, `glassLensRenderCount()` and
-  `performanceSnapshot()` describe the current implementation; what they count may change.
+- **Diagnostics.** Everything in `screen.diagnostics()`, plus states such as `paintCount()` and `settled()`, describes the current implementation; what they count may change.
 - **Performance.** Timings and memory use are not part of the contract, though regressions are bugs.
 - **Narration wording.** Narrated text follows Minecraft's own translations and may follow them
   as Minecraft changes them.
@@ -53,6 +52,7 @@ in the changelog:
 
 | API | Since | Why |
 |---|---|---|
+| `UiSettings`, `UiConfig`, `UiHotkey`, `UiChat`, `UiHud.DEBUG_OVERLAY`, `UiContext.repaintScope` | 1.0.0-beta.6 | New; row kinds and options may grow. |
 | `UiShape`, `UiButtonStyle.shape`, `gradient`, `underline`, `UiDocument.Builder.controlShape`, `UiContext.withControlShape`, `withTheme` | 1.0.0-beta.5 | New; which controls follow a control shape, and how each fits it, may be tuned. |
 | `UiContext.paintedToggle`, `paintedCheckbox`, `paintedRadio`, `paintedTabs`, `UiChoiceState` | 1.0.0-beta.5 | New; the state handed to a painter may grow. |
 | `UiContext.modal` | 1.0.0-beta.5 | New; the panel's default look and what a click outside does may be tuned. |
@@ -62,7 +62,7 @@ in the changelog:
 | `UiTextEffect`, `UiCanvas.rays`, `UiContext.loop`, `pulse` | 1.0.0-beta.4 | New; the look of effects and how loops pace repaints may be tuned. |
 | `UiForm`, `UiContext.form` | 1.0.0-beta.4 | New; row kinds and their spacing may grow. |
 | `UiContext.keybind`, `colorPicker`, `stepper`, `UiKeyNames`, `UiColor` | 1.0.0-beta.4 | New controls; their default look and layout may be tuned. |
-| `UiContext.scrollHorizontal`, `variableList` | 1.0.0-beta.4 | New; which wheel and swipe gestures scroll which region may be refined. |
+| `UiContext.scrollHorizontal`, `list` with a height function | 1.0.0-beta.4 | New; which wheel and swipe gestures scroll which region may be refined. |
 | `UiHud.setInteractive`, `onAction`, `onChange`, `value` | 1.0.0-beta.4 | New; which controls a HUD can hold may grow. |
 | `UiScreen.settings`, `saveSettings` | 1.0.0-beta.4 | New; the file format is a plain properties file and may gain types. |
 | `UiNarration`, `UiContext.narration` | 1.0.0-beta.3 | New; roles and wording may grow as more controls are narrated. |

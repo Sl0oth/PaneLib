@@ -2,7 +2,7 @@ package dev.pane.ui;
 
 /**
  * Optional per-button paint overrides. Unset values inherit sensible theme defaults.
- * This is the fully custom recipe; {@link UiContext.ButtonStyle} instead picks one of Pane's four
+ * This is the fully custom recipe; {@link UiButtonRole} instead picks one of Pane's four
  * built-in looks. Set one for a whole document with {@link UiDocument.Builder#buttonStyle}.
  * <p>
  * Beyond colours and a radius, a style can give the button any {@link UiShape} (pill, circle,

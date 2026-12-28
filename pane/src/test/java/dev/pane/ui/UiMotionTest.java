@@ -48,7 +48,7 @@ final class UiMotionTest {
                 new ArrayList<>(), new ArrayList<>(), null, 1, null);
             ui.withTransform(UiTransform.identity().translate(10, 5).rotate(45).scale(1.2F), 30, 30, group -> {
                 group.canvas().fill(0xFFFFFFFF, 20, 20, 20, 20);
-                group.hit("card", "open", 20, 20, 20, 20);
+                group.clickArea("card", "open", 20, 20, 20, 20);
             });
             var hit = hits.getFirst();
             assertTrue(hit.contains(40, 35));

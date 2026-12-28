@@ -36,7 +36,7 @@ class UiEaseOfUseTest {
     @Test void shortButtonMatchesTheRoundedNeutralButton() {
         try (var brief = new Paint(); var full = new Paint(); var cell = new Paint()) {
             brief.ui().button("save", "Save", "save", 10, 10, 90, 30);
-            full.ui().button("save", "Save", "save", 10, 10, 90, 30, UiContext.ButtonStyle.SECONDARY, UiContext.Shape.ROUNDED);
+            full.ui().button("save", "Save", "save", 10, 10, 90, 30, UiButtonRole.SECONDARY, UiCorners.ROUNDED);
             cell.ui().button("save", "Save", "save", new UiRect(10, 10, 90, 30));
             assertArrayEquals(full.pixels(), brief.pixels());
             assertArrayEquals(full.pixels(), cell.pixels());
@@ -45,10 +45,24 @@ class UiEaseOfUseTest {
         }
     }
 
+    @Test void buttonNamedOnceUsesItsActionAsItsId() {
+        try (var once = new Paint(); var full = new Paint(); var cell = new Paint(); var role = new Paint(); var fullRole = new Paint()) {
+            once.ui().button("save", "Save", 10, 10, 90, 30);
+            full.ui().button("save", "Save", "save", 10, 10, 90, 30);
+            cell.ui().button("save", "Save", new UiRect(10, 10, 90, 30));
+            role.ui().button("save", "Save", new UiRect(10, 10, 90, 30), UiButtonRole.PRIMARY);
+            fullRole.ui().button("save", "Save", "save", new UiRect(10, 10, 90, 30), UiButtonRole.PRIMARY);
+            assertArrayEquals(full.pixels(), once.pixels());
+            assertArrayEquals(full.pixels(), cell.pixels());
+            assertArrayEquals(fullRole.pixels(), role.pixels());
+            for (var paint : List.of(once, cell, role)) assertEquals("save", hit(paint, "save").action());
+        }
+    }
+
     @Test void boundsButtonWithAColourRoleMatchesItsLongForm() {
         try (var brief = new Paint(); var full = new Paint()) {
-            brief.ui().button("go", "Go", "go", new UiRect(20, 40, 100, 32), UiContext.ButtonStyle.PRIMARY);
-            full.ui().button("go", "Go", "go", 20, 40, 100, 32, UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+            brief.ui().button("go", "Go", "go", new UiRect(20, 40, 100, 32), UiButtonRole.PRIMARY);
+            full.ui().button("go", "Go", "go", 20, 40, 100, 32, UiButtonRole.PRIMARY, UiCorners.ROUNDED);
             assertArrayEquals(full.pixels(), brief.pixels());
         }
     }

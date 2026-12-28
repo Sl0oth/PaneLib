@@ -16,6 +16,14 @@ example/demo module; they are not required to make a new interface with PaneLib.
   [HUD material credits](wayfarer-hud/materials/LICENSE-AND-SOURCE.md).
 - **Pane Mail thumbnail:** a capture of the fictional local examples built with PaneLib.
   It contains sample data, not connected user accounts or service conversations.
+- **Ridgeline field guide** uses nine original AI-generated park illustrations in
+  `textures/ridgeline/atlas.png`. The printed lettering, torn margin, topographic lines,
+  compass, pine silhouettes and controls are drawn in the demo.
+- **Ridgeline fonts** come from Google Fonts under the SIL Open Font License. The files in
+  `fonts/ridgeline/` pair [Anton](https://github.com/google/fonts/tree/main/ofl/anton)
+  with `anton-OFL.txt`, [DM Serif Display Italic](https://github.com/google/fonts/tree/main/ofl/dmserifdisplay)
+  with `dmserifdisplay-OFL.txt` and [IBM Plex Mono Medium](https://github.com/google/fonts/tree/main/ofl/ibmplexmono)
+  with `ibmplexmono-OFL.txt`.
 - **Roboto:** the bundled font retains its SIL Open Font License in
   `pane-demo/src/main/resources/assets/pane_demo/fonts/OFL.txt`.
 

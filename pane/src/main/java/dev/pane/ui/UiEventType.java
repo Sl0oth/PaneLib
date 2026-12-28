@@ -10,13 +10,4 @@ public enum UiEventType {
     SUBMIT,
     /** The screen switched pages. */
     PAGE;
-
-    static UiEventType fromWire(String value) {
-        if (value == null) return ACTION;
-        try {
-            return valueOf(value.toUpperCase(java.util.Locale.ROOT));
-        } catch (IllegalArgumentException ignored) {
-            return ACTION;
-        }
-    }
 }

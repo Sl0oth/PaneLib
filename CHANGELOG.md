@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta.6 — simpler names, settings in one go, and lighter HUDs
+
+- **Renamed what was confusing.** Mods built against an older beta need a rebuild; the
+  [table of old and new names](docs/migrating-to-panelib.md#from-100-beta5-or-earlier-to-beta6) is short.
+  `UiContext.ButtonStyle` and `UiContext.Shape` are now `UiButtonRole` and `UiCorners`, `virtualList`,
+  `variableList` and `virtualGrid` are all `ui.list`, `ui.hit` is `ui.clickArea`, one `UiEventHandler` replaces three
+  listener types, and the profiling counters moved from `UiScreen` to `screen.diagnostics()`.
+- `ui.button("save", "Save", x, y, 88, 32)`: a button's action is its id unless you give both.
+- `UiScreen.create(document, handler)` makes a screen without naming a native overlay.
 
 - Lighter on the CPU and memory: drawing uses at most six cores instead of all but one, leaving the rest to
   Minecraft, and glass, blur and shadow results kept between paints take at most 48 MB instead of 96, dropping

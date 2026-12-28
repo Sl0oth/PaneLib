@@ -34,21 +34,21 @@ final class ApiImprovementsTest {
                     LARGE.font(UiCanvas.MONO,14,Font.PLAIN).lineHeight(23));
                 ui.textField("limit","limit","Three UTF-16 units",20,274,w/2-5,32,"",3,UiInputStyle.defaults().font(UiCanvas.SANS,11,Font.PLAIN));
                 ui.passwordField("password","secret","Password",30+w/2,274,w/2-5,32,"masked",64,UiInputStyle.defaults().font(UiCanvas.MONO,11,Font.PLAIN));
-                ui.button("open","Custom modal","open",20,322,150,30,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED);
-                ui.button("background","Background action","background",180,322,180,30,UiContext.ButtonStyle.GHOST,UiContext.Shape.ROUNDED);
+                ui.button("open","Custom modal","open",20,322,150,30,UiButtonRole.PRIMARY,UiCorners.ROUNDED);
+                ui.button("background","Background action","background",180,322,180,30,UiButtonRole.GHOST,UiCorners.ROUNDED);
                 if (ui.width()>640) ui.scroll("list",new UiRect(410,78,ui.width()-430,220),800,list -> {
                     for(int i=0;i<24;i++) list.canvas().text("Diagnostic row "+i,420,85+i*30,12,0xFFABC3D7);
                 });
-                ui.dialogButton("builtin","Built-in dialog",20,366,150,28,UiContext.ButtonStyle.GHOST,UiContext.Shape.ROUNDED,
+                ui.dialogButton("builtin","Built-in dialog",20,366,150,28,UiButtonRole.GHOST,UiCorners.ROUNDED,
                     new UiDialog("Confirm choice","Background input stays isolated.","Allow","confirm","Cancel","cancel"));
                 ui.dropdown("current-option", "choice", 500,366,140,28,"beta", List.of(
                     new UiSelectOption("alpha","Alpha"), new UiSelectOption("beta","Beta"), new UiSelectOption("gamma","Gamma")));
-                ui.menuButton("keyboard-menu", "Menu", 380, 366, 100, 28, UiContext.ButtonStyle.SECONDARY,
-                    UiContext.Shape.ROUNDED, List.of(new UiMenuItem("one", "One", "one"),
+                ui.menuButton("keyboard-menu", "Menu", 380, 366, 100, 28, UiButtonRole.SECONDARY,
+                    UiCorners.ROUNDED, List.of(new UiMenuItem("one", "One", "one"),
                     new UiMenuItem("two", "Two", "two"), new UiMenuItem("three", "Three", "three")));
                 ui.withTranslation(400, 300, shifted -> shifted.scroll("shifted", new UiRect(0,0,160,50), 150,
                     content -> content.button("shifted-button", "Translated", "translated", 5,5,100,25,
-                        UiContext.ButtonStyle.SECONDARY, UiContext.Shape.ROUNDED)));
+                        UiButtonRole.SECONDARY, UiCorners.ROUNDED)));
                 ui.slider("keyboard-slider","audio:volume",20,410,180,-50,50,10);
                 ui.slider("normalized-slider","ratio",220,410,140,.6);
                 if(ui.booleanValue("modal",false)) {
@@ -57,20 +57,21 @@ final class ApiImprovementsTest {
                     c.roundRect(0xFF153149,x,95,350,210,14);
                     c.text("Custom focus scope",x+20,112,17,0xFFF0F9FF,Font.BOLD);
                     ui.textField("modal-input","modal-text","Modal text",x+20,149,310,38,"",64,LARGE);
-                    ui.button("deny","Deny","close",x+20,213,90,30,UiContext.ButtonStyle.GHOST,UiContext.Shape.ROUNDED);
-                    ui.button("allow","Allow","close",x+120,213,90,30,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED);
-                    ui.button("nest","Nested","nest",x+220,213,90,30,UiContext.ButtonStyle.GHOST,UiContext.Shape.ROUNDED);
+                    ui.button("deny","Deny","close",x+20,213,90,30,UiButtonRole.GHOST,UiCorners.ROUNDED);
+                    ui.button("allow","Allow","close",x+120,213,90,30,UiButtonRole.PRIMARY,UiCorners.ROUNDED);
+                    ui.button("nest","Nested","nest",x+220,213,90,30,UiButtonRole.GHOST,UiCorners.ROUNDED);
                     if(ui.booleanValue("inner",false)) {
                         c.roundRect(0xFF204A65,x+15,110,320,160,12);
                         c.text("Nested scope",x+35,133,16,0xFFFFFFFF,Font.BOLD);
-                        ui.button("inner-cancel","Back","inner-close",x+35,190,250,32,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED);
+                        ui.button("inner-cancel","Back","inner-close",x+35,190,250,32,UiButtonRole.PRIMARY,UiCorners.ROUNDED);
                     }
                 }
             })).page(new UiPage("other","Other","",0xFF64D4FF,ui -> {})).build();
-        return new UiScreen(doc,NativeOverlayRenderer.NONE,(UiEventListener)(kind,key,value)->{
-            if(kind.equals("submit")) submits++;
-            if(kind.equals("value") && key.equals("audio:volume")) sliderEvents++;
-            if(!kind.equals("action")) return;
+        return new UiScreen(doc,NativeOverlayRenderer.NONE,(owner,event)->{
+            String key=event.key();
+            if(event.type()==UiEventType.SUBMIT) submits++;
+            if(event.type()==UiEventType.VALUE && key.equals("audio:volume")) sliderEvents++;
+            if(event.type()!=UiEventType.ACTION) return;
             actions.add(key);
             switch(key) {
                 case "open" -> {

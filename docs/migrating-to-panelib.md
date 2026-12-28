@@ -28,8 +28,8 @@ The [independent starter](../examples/first-screen/README.md) is the smallest ru
    screen that should pause ordinary single-player play, opt into `UiScreenOptions.builder()
    .parent(parent).pauseGame(true).build()`. The default is non-pausing. Multiplayer/LAN worlds
    continue running, following Minecraft's own pause rules.
-2. Use `UiScreen.create(document, overlays, (screen, event) -> { ... }, options)` for an event
-   handler that receives its owner. No array holder or screen subclass is needed. Declare controls in a page painter. Use stable ids such as `volume-slider`; do not use the current
+2. Use `UiScreen.create(document, options)` with `onAction` and `onChange`, or pass one
+   `(screen, event) -> { ... }` handler. No screen subclass is needed. Declare controls in a page painter. Use stable ids such as `volume-slider`; do not use the current
    list index as an id when rows can reorder. Give editable values their own stable state keys.
 3. Handle `VALUE` events only for immediate preview behavior. On `ACTION` Save, read the screen's
    draft, validate it, and persist through your existing config code. Reconstructing the screen
@@ -90,3 +90,21 @@ replace. See [HUD ownership and lifecycle](huds-and-composable-motion.md).
 Keep the first migration small. A successful one-screen integration should establish your opening
 flow, saved/draft state, style, resize behavior, packaging, and client testing before replacing a HUD
 or a large multi-page interface.
+
+## From 1.0.0-beta.5 or earlier to beta.6
+
+Beta.6 renames what was confusing. Nothing was taken away; a mod built against an older beta needs these
+changes and a rebuild.
+
+| Before | Now |
+| --- | --- |
+| `UiContext.ButtonStyle.PRIMARY` | `UiButtonRole.PRIMARY` |
+| `UiContext.Shape.ROUNDED` | `UiCorners.ROUNDED` |
+| `ui.virtualList`, `ui.variableList`, `ui.virtualGrid` | `ui.list`, same arguments |
+| `UiVirtualItem` | `UiListItem` |
+| `screen.scrollVirtualItemIntoView`, `invalidateVirtualItem` | `scrollToItem`, `invalidateItem` |
+| `ui.hit` | `ui.clickArea` |
+| `ui.withPresentation` | `ui.paintTransformed` |
+| `UiEventListener`, `UiEventHandler`, `UiScreenEventHandler` | `UiEventHandler`, which receives `(screen, event)` |
+| `new UiScreen(document, overlay, listener)` | `UiScreen.create(document, handler)`, or with an overlay `create(document, overlay, handler)` |
+| `screen.glassLensRenderCount()`, `performanceSnapshot()` and other counters | `screen.diagnostics()` |

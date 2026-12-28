@@ -43,7 +43,7 @@ To test a specific local JAR, including a renamed file:
 
 The selected JAR must match the version from the descriptor/checkout. For an intentional version
 change, add `-PpaneVersion=<exact-version>`. The starter checks the Fabric mod id, client environment,
-version, and required owner-aware screen API before compiling. An older 0.9.8 JAR fails with a clear
+version, and beta.6 API before compiling. An older JAR fails with a clear
 explanation; it is never overwritten. Relative paths resolve from the starter directory.
 
 The release bundle also includes a local Maven repository ZIP. Unpack it, then point to its

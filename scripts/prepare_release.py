@@ -169,7 +169,7 @@ def validate_library(archives, version, license_data):
         require(entries.get('LICENSE') == license_data, f'{role} license mismatch.')
         require(not any(name.startswith('dev/pane/demo/') for name in entries),
                 f'Excluded package in {role}.')
-    common = {'META-INF/MANIFEST.MF', 'LICENSE', 'fabric.mod.json', 'panelib.mixins.json'}
+    common = {'META-INF/MANIFEST.MF', 'LICENSE', 'fabric.mod.json', 'panelib.mixins.json', 'assets/panelib/icon.png'}
     for role, suffix in (('runtime', '.class'), ('sources', '.java')):
         require(all(name in common or (name.startswith(('dev/pane/ui/', 'dev/pane/mixin/'))
                     and name.endswith(suffix)) for name in archives[role]),
@@ -223,7 +223,7 @@ def verify_build_inputs(root, config, archives, paths):
     require(all(key.endswith('.java') and key.startswith(('dev/pane/ui/', 'dev/pane/mixin/')) for key in java),
             'Unexpected source package/file; review the release allowlist.')
     resources = tree_files(root / 'pane/src/main/resources')
-    require(set(resources) <= {'fabric.mod.json', 'panelib.mixins.json'},
+    require(set(resources) <= {'fabric.mod.json', 'panelib.mixins.json', 'assets/panelib/icon.png'},
             'Unexpected library resource; review the release allowlist before adding it.')
     expected_sources = {**java, **resources, 'LICENSE': plain_file(root / 'LICENSE')}
     check_exact(archives['sources'], expected_sources, 'Sources JAR', ('META-INF/MANIFEST.MF',))

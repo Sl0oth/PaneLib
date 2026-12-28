@@ -134,8 +134,8 @@ final class MonitorAuditTest {
                     var body = screen.regionBounds("menu-body:soft:region");
                     float scale = screen.rasterQuality().actualScale();
                     long needed = body.map(b -> (long) (b.width() * scale) * (long) (b.height() * scale)).orElse(Long.MAX_VALUE);
-                    check(body.isPresent() && screen.popupRetainedPixels() >= needed, "on " + monitorB.name()
-                        + ": the menu's own surface is drawn at the screen's raster scale (" + screen.popupRetainedPixels()
+                    check(body.isPresent() && screen.diagnostics().popupRetainedPixels() >= needed, "on " + monitorB.name()
+                        + ": the menu's own surface is drawn at the screen's raster scale (" + screen.diagnostics().popupRetainedPixels()
                         + " pixels for a " + body.map(b -> b.width() + "x" + b.height()).orElse("missing") + " menu at " + scale + "x)");
                     var item = screen.regionBounds("menu:soft:region:option-1");
                     check(item.isPresent() && inside(item.get()), "on " + monitorB.name() + ": the menu's items are on screen");
@@ -149,14 +149,14 @@ final class MonitorAuditTest {
                 case 12 -> {
                     check(screen.stringValue("soft:region", "").equals("na") && screen.openMenuId().isEmpty(),
                         "on " + monitorB.name() + ": a real click on a menu item picks it and closes the menu");
-                    toastPixelsBefore = screen.toastUploadPixels();
+                    toastPixelsBefore = screen.diagnostics().toastUploadPixels();
                     screen.toast(new UiToast("moved", "Moved", "This toast was drawn after the window changed monitor."));
                     park(c);
                     advance(900);
                 }
                 case 13 -> {
                     var toast = screen.toastBounds("moved");
-                    check(toast.isPresent() && inside(toast.get()) && screen.toastUploadPixels() > toastPixelsBefore,
+                    check(toast.isPresent() && inside(toast.get()) && screen.diagnostics().toastUploadPixels() > toastPixelsBefore,
                         "on " + monitorB.name() + ": a toast paints its own surface and sits on screen (" + toast.orElse(null) + ")");
                     shoot(c, "monitor-b-toast");
                     advance(300);

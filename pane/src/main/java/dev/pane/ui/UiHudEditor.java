@@ -53,7 +53,7 @@ public final class UiHudEditor extends UiScreen {
         super(UiDocument.builder("Move HUD").shell(UiShell.NONE).theme(theme == null ? UiTheme.dark() : theme)
                 .page(new UiPage("hud-editor", "Move HUD", "", (theme == null ? UiTheme.dark() : theme).accent(), ui -> self[0].paint(ui)))
                 .build(),
-            NativeOverlayRenderer.NONE, (UiEventHandler) event -> self[0].onEvent(event),
+            null, (screen, event) -> self[0].onEvent(event),
             UiScreenOptions.builder().backdrop(UiBackdrop.NONE).build());
         self[0] = this;
         this.parent = parent;
@@ -103,10 +103,10 @@ public final class UiHudEditor extends UiScreen {
         c.fill(theme.border(), 0, BAR - 1, w, 1);
         float pad = 10, doneW = 56, resetW = 52;
         ui.button("hud-editor-done", "Done", "hud-editor-done", w - pad - doneW, 5, doneW, BAR - 10,
-            UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+            UiButtonRole.PRIMARY, UiCorners.ROUNDED);
         boolean anyMovedFromDefault = entries.stream().anyMatch(e -> !e.hud.placement().equals(e.hud.editableDefaults()));
         if (anyMovedFromDefault) ui.button("hud-editor-reset", "Reset", "hud-editor-reset", w - pad - doneW - 6 - resetW, 5, resetW, BAR - 10,
-            UiContext.ButtonStyle.SECONDARY, UiContext.Shape.ROUNDED);
+            UiButtonRole.SECONDARY, UiCorners.ROUNDED);
         c.text("Move HUD", pad, 8, 12, theme.text(), Font.BOLD, theme.fontFamily());
         float hx = pad + c.textWidth("Move HUD", 12, Font.BOLD, theme.fontFamily()) + 12;
         float room = w - pad - doneW - resetW - 18 - hx;

@@ -14,7 +14,7 @@ UiScreen.open("My mod", ui -> {
     ui.canvas().fill(ui.theme().background(), 0, 0, ui.width(), ui.height());
     ui.canvas().textMedium("Hello, PaneLib", 24, 24, 24, ui.theme().text());
     ui.toggle("hints", 24, 70, true);
-    ui.button("save", "Save", "save", 24, 110, 88, 32);
+    ui.button("save", "Save", 24, 110, 88, 32);
 }).onAction("save", screen -> System.out.println("Hints: " + screen.booleanValue("hints", true)));
 ```
 
@@ -37,8 +37,7 @@ theme and the other options.
 ## A whole mod in one file
 
 A settings screen on a key, a HUD that follows the settings, and values that survive a restart. This is
-the entire client entrypoint. `UiConfig` and `UiHotkey` are unreleased: they need a build of the current
-source.
+the entire client entrypoint.
 
 ```java
 public final class MyMod implements ClientModInitializer {
@@ -86,10 +85,8 @@ Minecraft's `Screen` type. Replace `example.pane` with your package.
 ```java
 package example.pane;
 
-import dev.pane.ui.NativeOverlayRenderer;
-import dev.pane.ui.UiContext;
+import dev.pane.ui.UiButtonRole;
 import dev.pane.ui.UiDocument;
-import dev.pane.ui.UiEventType;
 import dev.pane.ui.UiPage;
 import dev.pane.ui.UiRect;
 import dev.pane.ui.UiScreen;
@@ -105,19 +102,14 @@ public final class MyModScreen {
             UiRect body = ui.content().inset(24);
             ui.canvas().fill(ui.theme().background(), 0, 0, ui.width(), ui.height());
             ui.canvas().textMedium("Hello, PaneLib", body.x(), body.y(), 24, ui.theme().text());
-            ui.button("save-button", "Save", "save",
-                body.x(), body.y() + 40, 88, 32,
-                UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+            ui.button("save", "Save", new UiRect(body.x(), body.y() + 40, 88, 32), UiButtonRole.PRIMARY);
         });
         var document = UiDocument.builder("My mod")
             .theme(UiTheme.dark())
             .page(home)
             .build();
-        return UiScreen.create(document, NativeOverlayRenderer.NONE, (screen, event) -> {
-            if (event.type() == UiEventType.ACTION && event.key().equals("save")) {
-                onSave.run();
-            }
-        }, UiScreenOptions.builder().parent(parent).pauseGame(true).build());
+        return UiScreen.create(document, UiScreenOptions.builder().parent(parent).pauseGame(true).build())
+            .onAction("save", screen -> onSave.run());
     }
 }
 ```
@@ -141,7 +133,7 @@ shows actual configuration persistence and separates saved settings from the edi
 
 A control's **id** identifies its focus/hit target; its **state key** identifies the value. They can
 be the same string, but they are different roles. Keep ids stable and unique within a screen.
-The `UiScreen.create` handler receives the owning screen, so actions can read/edit its values
+Every handler receives the owning screen, so actions can read/edit its values
 without an array holder or mutable global. Initialize saved values with `screen.setValue("name", savedName)` before opening. Read the value in
 the painter with `ui.stringValue("name", "Player")`, or in Save with
 `screen.stringValue("name", "Player")`. A control's fallback argument is a default, not a reset on
@@ -152,7 +144,7 @@ Controls invalidate their own changes. Repeating an unchanged immutable scalar (
 or `List.copyOf(...)` make your model easier to reason about, especially when also used by a HUD.
 If your painter reads an external model, update that model on the client thread and call
 `screen.invalidate()` when the data changes. Do not invalidate every tick to poll it.
-For one changed virtual row, use `invalidateVirtualItem` instead.
+For one changed list row, use `invalidateItem` instead.
 
 ## Layout and navigation
 

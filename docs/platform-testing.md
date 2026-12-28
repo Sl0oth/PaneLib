@@ -178,6 +178,18 @@ The first Pi run, on `8e481a5`, found two problems that are fixed in this beta:
 
 A Raspberry Pi is not a desktop PC: this says nothing about x86-64 Linux, desktop GPUs or native Wayland.
 
+## 1.0.0-beta.6 (December 28, 2026)
+
+| Check | Mac | Windows |
+| --- | --- | --- |
+| Library unit tests | 1,473 passed | 1,473 passed |
+| Development fixtures | 21 passed | 18 passed |
+| PaneOS performance, before and after the core and cache limits | No change beyond noise | Full repaint 16.7 ms before, 16.4 ms after |
+
+Not run for this beta: the narrator fixture (it speaks aloud), the two-monitor fixture, and Linux. On Windows the
+examples, player preview and input-method fixtures were left out too. Public names changed on purpose in this
+beta; the [migration table](migrating-to-panelib.md) lists them.
+
 Still to try by hand: moving between monitors with different DPI, a real IME keyboard, and listening to the narrator.
 macOS and Linux desktop/GPU combinations also need their own recorded runs; an automated build or
 Ubuntu Xvfb pass cannot substitute for them.

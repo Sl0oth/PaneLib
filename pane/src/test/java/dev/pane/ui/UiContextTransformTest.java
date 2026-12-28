@@ -21,7 +21,7 @@ final class UiContextTransformTest {
                 new ArrayList<>(), new ArrayList<>(), null, 1, null);
             context.withTranslation(5, 5, moved -> moved.scroll("s", new UiRect(10,10,80,30),30,
                 inner -> inner.button("edge", "", "edge",10,10,80,30,
-                    UiContext.ButtonStyle.SECONDARY, UiContext.Shape.ROUNDED)));
+                    UiButtonRole.SECONDARY, UiCorners.ROUNDED)));
             for (int[] point : new int[][]{{55,16},{55,43},{16,30},{93,30}}) {
                 int rgb = image.getRGB(point[0], point[1]);
                 org.junit.jupiter.api.Assertions.assertTrue((rgb & 255) - ((rgb >>> 16) & 255) > 70,
@@ -51,7 +51,7 @@ final class UiContextTransformTest {
                     inner -> inner.withTransform(transform,50,25,
                         group -> group.withTransform(UiTransform.identity(),0,0,
                             nested -> nested.button("edge","","edge",b.x(),b.y(),b.width(),b.height(),
-                                UiContext.ButtonStyle.SECONDARY,UiContext.Shape.ROUNDED))));
+                                UiButtonRole.SECONDARY,UiCorners.ROUNDED))));
                 paint.accept(context);
                 for (int[] point : new int[][]{{50,11},{50,38},{11,25},{88,25}}) {
                     int rgb=image.getRGB(point[0],point[1]);
@@ -83,9 +83,9 @@ final class UiContextTransformTest {
                 new ArrayList<>(), new ArrayList<>(), null, 1, null);
             context.withTranslation(100, 0, moved -> moved.scroll("outer", new UiRect(0, 0, 80, 80), 160, content -> {
                 content.canvas().fill(0xFFFFFFFF, 5, 5, 40, 20);
-                content.hit("button", "go", 5, 5, 40, 20);
+                content.clickArea("button", "go", 5, 5, 40, 20);
                 content.scroll("inner", new UiRect(40, 40, 80, 80), 200,
-                    inner -> inner.hit("clipped", "go", 60, 60, 40, 40));
+                    inner -> inner.clickArea("clipped", "go", 60, 60, 40, 40));
             }));
             assertEquals(0xFFFFFFFF, image.getRGB(110, 10));
             assertEquals(105, hits.getFirst().x());
@@ -112,11 +112,11 @@ final class UiContextTransformTest {
             context.withTranslation(10, 5, moved -> moved.withLayer(new UiLayer(), .5F,
                 new UiRect(0, 0, 20, 20), group -> {
                     group.canvas().fill(0xFFFFFFFF, 5, 4, 10, 10);
-                    group.hit("inside", "open", 5, 4, 10, 10);
-                    group.hit("outside", "open", 50, 50, 10, 10);
+                    group.clickArea("inside", "open", 5, 4, 10, 10);
+                    group.clickArea("outside", "open", 50, 50, 10, 10);
                 }));
             context.withLayer(new UiLayer(), 0, new UiRect(0, 0, 40, 40),
-                group -> group.hit("hidden", "open", 0, 0, 10, 10));
+                group -> group.clickArea("hidden", "open", 0, 0, 10, 10));
             assertEquals(1, hits.size());
             assertEquals(15, hits.getFirst().x());
             assertEquals(9, hits.getFirst().y());
@@ -139,7 +139,7 @@ final class UiContextTransformTest {
 
             context.withTranslation(11, 7, moved -> {
                 moved.canvas().fill(0xFFFFFFFF, 2, 3, 4, 5);
-                moved.hit("card", "open", 2, 3, 4, 5);
+                moved.clickArea("card", "open", 2, 3, 4, 5);
                 moved.nativeSlot("item", 2, 3, 4, 5);
                 moved.nativeOverlayLayer("sheet", 1, 2, 8, 9);
                 moved.tooltip("card", "Open card");

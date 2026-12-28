@@ -43,7 +43,7 @@ final class PaneOsAuditTest {
                     capture(client, "paneos-files");
                     check(screen.regionBounds("files:bar").isPresent(), "settled window takes input");
                     bar = screen.regionBounds("files:bar").orElseThrow();
-                    paints = screen.paintCount(); partials = screen.partialPaintCount();
+                    paints = screen.paintCount(); partials = screen.diagnostics().partialPaintCount();
                     press(bar.centerX(), bar.y() + 20);
                 }
                 case 81 -> drag(bar.centerX() + 120, bar.y() + 50);
@@ -53,7 +53,7 @@ final class PaneOsAuditTest {
                 }
                 case 83 -> {
                     release(bar.centerX() + 250, bar.y() + 40);
-                    int full = (screen.paintCount() - paints) - (screen.partialPaintCount() - partials);
+                    int full = (screen.paintCount() - paints) - (screen.diagnostics().partialPaintCount() - partials);
                     check(screen.numberValue("win:files:x", 0) > 200, "title bar drags the window (" + Math.round(screen.numberValue("win:files:x", 0)) + ")");
                     check(full == 0, "window drag does no full repaints (" + full + ")");
                 }
@@ -144,21 +144,21 @@ final class PaneOsAuditTest {
                     check(screen.booleanValue("open:maps", false) && !screen.booleanValue("apps", true), "a grid icon opens its app");
                     PaneOsEvents.handleAction(screen, "close:maps");
                 }
-                case 360 -> { paints = screen.paintCount(); partials = screen.partialPaintCount(); }
+                case 360 -> { paints = screen.paintCount(); partials = screen.diagnostics().partialPaintCount(); }
                 case 390 -> {
-                    int full = (screen.paintCount() - paints) - (screen.partialPaintCount() - partials);
+                    int full = (screen.paintCount() - paints) - (screen.diagnostics().partialPaintCount() - partials);
                     check(full == 0, "settled desktop does no full repaints; only the clock ticks (" + full + " full, "
-                        + (screen.partialPaintCount() - partials) + " partial)");
+                        + (screen.diagnostics().partialPaintCount() - partials) + " partial)");
                     SurfaceGpuCheck.verify(screen, result -> check(result.contains("PASS"), result));
-                    paints = screen.paintCount(); partials = screen.partialPaintCount();
+                    paints = screen.paintCount(); partials = screen.diagnostics().partialPaintCount();
                     screen.invalidate();
                 }
                 case 391, 392, 393, 394, 395, 396, 397, 398 -> {
                     // Time a full repaint itself: a paint with no partial paint alongside it.
-                    boolean clean = screen.paintCount() == paints + 1 && screen.partialPaintCount() == partials;
-                    if (clean && fullRaster == 0) fullRaster = screen.performanceSnapshot().lastRasterNanos();
-                    else if (clean) warmRaster = screen.performanceSnapshot().lastRasterNanos();
-                    if (warmRaster == 0) { paints = screen.paintCount(); partials = screen.partialPaintCount(); screen.invalidate(); }
+                    boolean clean = screen.paintCount() == paints + 1 && screen.diagnostics().partialPaintCount() == partials;
+                    if (clean && fullRaster == 0) fullRaster = screen.diagnostics().performanceSnapshot().lastRasterNanos();
+                    else if (clean) warmRaster = screen.diagnostics().performanceSnapshot().lastRasterNanos();
+                    if (warmRaster == 0) { paints = screen.paintCount(); partials = screen.diagnostics().partialPaintCount(); screen.invalidate(); }
                 }
                 case 399 -> System.out.printf("[PaneOsTest] full repaint first=%.1fms again=%.1fms%n", fullRaster / 1e6, warmRaster / 1e6);
                 case 400 -> {
@@ -253,9 +253,9 @@ final class PaneOsAuditTest {
     private static final String[] TOUR = {"notes", "music", "photos", "messages", "maps", "compass", "calendar", "terminal"};
 
     private void finish(Minecraft client) {
-        var sample = screen.performanceSnapshot();
+        var sample = screen.diagnostics().performanceSnapshot();
         System.out.printf("[PaneOsTest] lenses reused=%d rendered=%d, last paint rasterMs=%.3f uploadMs=%.3f%n",
-            screen.glassLensReuseCount(), screen.glassLensRenderCount(), sample.lastRasterNanos() / 1e6, sample.lastUploadNanos() / 1e6);
+            screen.diagnostics().glassLensReuseCount(), screen.diagnostics().glassLensRenderCount(), sample.lastRasterNanos() / 1e6, sample.lastUploadNanos() / 1e6);
         finished = true;
         System.out.println("[PaneOsTest] complete " + (failed ? "FAIL" : "PASS") + " checks=" + checks);
         if (!Boolean.getBoolean("pane.demo.paneOsKeepOpen")) client.stop();

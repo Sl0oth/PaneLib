@@ -50,7 +50,7 @@ static void paperCard(UiContext ui, String id, UiRect box, String title, String 
         g.wrappedText(body, box.x() + 16, box.y() + 42,
             box.width() - 32, 9, 14, 0xFF615C53,
             Font.PLAIN, "paper-body");
-        moved.hit(id, "open-card", box.x(), box.y(), box.width(), box.height());
+        moved.clickArea(id, "open-card", box.x(), box.y(), box.width(), box.height());
     });
 }
 ```

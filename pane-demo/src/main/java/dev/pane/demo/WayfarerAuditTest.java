@@ -28,7 +28,7 @@ final class WayfarerAuditTest {
                 if(System.nanoTime()-settledAt<1_000_000_000L)return;
             }
             switch(stage++){
-                case 0->{check(c.level==null,"main menu has no loaded world");check(c.player==null,"avatar renders without a live player");check(c.getSingleplayerServer()==null,"no integrated server running");check(c.getResourceManager().getResource(WayfarerPlayerPreview.EXPLORER_SKIN.body().texturePath()).isPresent(),"custom explorer skin resolves to packaged texture");capture(c,"wayfarer-lobby");System.out.println("[WayfarerQuality] "+screen.rasterQuality());check(!screen.rasterQuality().upscaled(),"full-resolution surface");check(screen.regionBounds("deploy").isPresent(),"native deploy target");check(screen.performanceSnapshot().nativeEntityCount()==1,"native Minecraft avatar rendered in main menu");paints=screen.paintCount();waitFor(900);return;}
+                case 0->{check(c.level==null,"main menu has no loaded world");check(c.player==null,"avatar renders without a live player");check(c.getSingleplayerServer()==null,"no integrated server running");check(c.getResourceManager().getResource(WayfarerPlayerPreview.EXPLORER_SKIN.body().texturePath()).isPresent(),"custom explorer skin resolves to packaged texture");capture(c,"wayfarer-lobby");System.out.println("[WayfarerQuality] "+screen.rasterQuality());check(!screen.rasterQuality().upscaled(),"full-resolution surface");check(screen.regionBounds("deploy").isPresent(),"native deploy target");check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"native Minecraft avatar rendered in main menu");paints=screen.paintCount();waitFor(900);return;}
                 case 1->{System.out.println("[WayfarerIdle] before="+paints+" after="+screen.paintCount());check(screen.paintCount()==paints,"lobby settles to zero idle repaints");
                     if(Boolean.getBoolean("pane.demo.wayfarerMenuOnly")){
                         screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));
@@ -40,9 +40,9 @@ final class WayfarerAuditTest {
                     click("mission:1");}
                 case 2->{check(screen.numberValue("mission",0)==1,"mission selection updates");click("tab:LOADOUT");check(screen.stringValue("tab","").equals("LOADOUT"),"tab pointer activates loadout");}
                 case 3->{capture(c,"wayfarer-loadout");click("gear:2");}
-                case 4->{check(screen.numberValue("gear",0)==2,"equipment selection retained");check(screen.performanceSnapshot().nativeEntityCount()==1,"player remains visible in loadout");capture(c,"wayfarer-equipped");click("tab:JOURNAL");}
+                case 4->{check(screen.numberValue("gear",0)==2,"equipment selection retained");check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"player remains visible in loadout");capture(c,"wayfarer-equipped");click("tab:JOURNAL");}
                 case 5->{capture(c,"wayfarer-journal");click("claim");}
-                case 6->{check(screen.performanceSnapshot().nativeEntityCount()==0,"player hidden outside character tabs");check(screen.booleanValue("claimed",false)&&screen.numberValue("xp",0)==1670,"journal reward updates XP");check(!screen.buttonState("claim").orElseThrow().enabled(),"claimed reward cannot be repeated");click("tab:OPTIONS");}
+                case 6->{check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==0,"player hidden outside character tabs");check(screen.booleanValue("claimed",false)&&screen.numberValue("xp",0)==1670,"journal reward updates XP");check(!screen.buttonState("claim").orElseThrow().enabled(),"claimed reward cannot be repeated");click("tab:OPTIONS");}
                 case 7->{screen.focus("callsign");screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_END,0,0));screen.charTyped(new CharacterEvent(33));check(screen.stringValue("callsign","").equals("Rowan!"),"styled callsign accepts native typing");click("reduce-motion");}
                 case 8->{check(screen.booleanValue("reduce-motion",false),"reduced motion toggle");capture(c,"wayfarer-options");screen.keyPressed(new KeyEvent(GLFW.GLFW_KEY_ESCAPE,0,0));}
                 case 9->{check(screen.stringValue("tab","").equals("PLAY"),"Escape returns to lobby");click("party");}
@@ -53,10 +53,10 @@ final class WayfarerAuditTest {
                 case 14->{check(screen.booleanValue("launched",false),"confirm opens local expedition briefing");capture(c,"wayfarer-briefing");click("return");}
                 case 15->{check(!screen.booleanValue("launched",false),"return restores lobby");c.getWindow().setWindowed(960,600);}
                 case 16->{capture(c,"wayfarer-compact");var b=screen.regionBounds("mission:2").orElseThrow();check(b.right()<=screen.width*screen.layoutScale()&&b.bottom()<=screen.height*screen.layoutScale(),"compact mission cards remain reachable");c.getWindow().setWindowed(1440,810);screen=WayfarerShowcase.createScreen(null);c.gui.setScreen(screen);settlePaint=-1;waitFor(1500);return;}
-                case 17->{check(screen.performanceSnapshot().nativeEntityCount()==1,"final live player preview");capture(c,"wayfarer-final");paints=screen.paintCount();waitFor(700);return;}
+                case 17->{check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"final live player preview");capture(c,"wayfarer-final");paints=screen.paintCount();waitFor(700);return;}
                 case 18->{check(screen.paintCount()==paints,"final lobby settles after animations");GLFW.glfwSetCursorPos(c.getWindow().handle(),10,100);}
                 case 19->{capture(c,"wayfarer-pointer-left");GLFW.glfwSetCursorPos(c.getWindow().handle(),c.getWindow().getScreenWidth()-10,100);}
-                case 20->{capture(c,"wayfarer-pointer-right");check(screen.performanceSnapshot().nativeEntityCount()==1,"fixed stance still uses live native renderer");}
+                case 20->{capture(c,"wayfarer-pointer-right");check(screen.diagnostics().performanceSnapshot().nativeEntityCount()==1,"fixed stance still uses live native renderer");}
                 default->{System.out.println("[WayfarerTest] complete "+(failed?"FAIL":"PASS")+" checks="+checks);done=true;c.stop();}
             }
             waitFor(550);

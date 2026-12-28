@@ -28,14 +28,14 @@ final class PopupAuditTest {
                 ui.canvas().fill(0xFF00FFFF,45,200,90,30);
                 ui.nativeOverlayLayer("cover-behind-popup",45,200,90,30);
                 ui.dropdown("large","choice",20,20,150,28,"v75",options,UiMenuStyle.builder().textSize(14).rowHeight(36).padding(18,7).build());
-                ui.virtualList("popup-rows",new UiRect(350,20,150,70),2,30,0,(row,item) ->
+                ui.list("popup-rows",new UiRect(350,20,150,70),2,30,0,(row,item) ->
                     row.dropdown("row-choice-"+item.index(),"row-value-"+item.index(),item.bounds().x(),item.bounds().y(),140,26,"a",
                         List.of(new UiSelectOption("a","Row A"),new UiSelectOption("b","Row B")),UiMenuStyle.builder().textSize(12).rowHeight(31).build()));
             })).page(new UiPage("other","Other","",0xFF9DA86C,ui -> {})).build(),overlay -> {
                 overlayPointerBlocked=overlay.pointerBlocked();
                 float scale=screen.layoutScale();
                 overlay.graphics().fill(Math.round(45/scale),Math.round(85/scale),Math.round(135/scale),Math.round(175/scale),0xFF00FF00);
-            },event -> {},
+            },null,
             UiScreenOptions.builder().onKey((s,e) -> {rawKeys++;return false;})
                 .onClick((s,e) -> {rawClicks++;return false;}).build());
     }
@@ -51,7 +51,7 @@ final class PopupAuditTest {
             if(tick==10) click("large");
             if(tick==15) {
                 check(overlayPointerBlocked,"native overlay knows popup blocks background pointer");
-                check(screen.popupRetainedPixels()>0 && screen.popupRetainedPixels() < (long) screen.rasterQuality().pixelWidth()*screen.rasterQuality().pixelHeight(),"popup texture is cropped below full page size");
+                check(screen.diagnostics().popupRetainedPixels()>0 && screen.diagnostics().popupRetainedPixels() < (long) screen.rasterQuality().pixelWidth()*screen.rasterQuality().pixelHeight(),"popup texture is cropped below full page size");
                 check(visible("menu:large:option-75"),"opening reveals selected option within viewport");
                 check(screen.regionBounds("menu:large:option-0").isEmpty(),"offscreen options have no pointer hit target");
                 key(GLFW.GLFW_KEY_HOME,0);
@@ -118,13 +118,13 @@ final class PopupAuditTest {
                 screen.mouseMoved(b.centerX()/screen.layoutScale(),b.centerY()/screen.layoutScale());
             }
             if(tick==90) {
-                wheelPaints=screen.paintCount();wheelUploads=screen.popupUploadPixels();
+                wheelPaints=screen.paintCount();wheelUploads=screen.diagnostics().popupUploadPixels();
                 var b=screen.regionBounds("menu:large:option-0").orElseThrow();
                 screen.mouseScrolled(b.centerX()/screen.layoutScale(),b.centerY()/screen.layoutScale(),0,-100);
             }
             if(tick==95) {
                 check(screen.paintCount()==wheelPaints,"wheel over popup rows does not repaint page chrome");
-                check(screen.popupUploadPixels()>wheelUploads,"wheel over popup rows updates cropped texture");
+                check(screen.diagnostics().popupUploadPixels()>wheelUploads,"wheel over popup rows updates cropped texture");
                 key(GLFW.GLFW_KEY_HOME,0);
             }
             if(tick==100) {
@@ -146,19 +146,19 @@ final class PopupAuditTest {
                 check(screen.openMenuId().isPresent(),"scroll indicator gutter does not select a row");
             }
             if(tick==125) {
-                idleUploads=screen.popupUploadPixels();
-                idlePaints=screen.paintCount();idleAllocations=screen.performanceSnapshot().retainedTextureAllocations();
+                idleUploads=screen.diagnostics().popupUploadPixels();
+                idlePaints=screen.paintCount();idleAllocations=screen.diagnostics().performanceSnapshot().retainedTextureAllocations();
                 var b=screen.regionBounds("menu-body:large").orElseThrow();
                 for(int i=0;i<100;i++)screen.mouseScrolled(b.centerX()/screen.layoutScale(),b.centerY()/screen.layoutScale(),0,-1);
             }
             if(tick==150) {
                 check(screen.paintCount()==idlePaints,"idle popup and end-stop wheel generate no extra paints");
-                check(screen.performanceSnapshot().retainedTextureAllocations()==idleAllocations,"idle popup allocates no extra textures");
-                check(screen.popupUploadPixels()==idleUploads,"idle popup uploads no pixels");
+                check(screen.diagnostics().performanceSnapshot().retainedTextureAllocations()==idleAllocations,"idle popup allocates no extra textures");
+                check(screen.diagnostics().popupUploadPixels()==idleUploads,"idle popup uploads no pixels");
                 key(GLFW.GLFW_KEY_ESCAPE,0);
             }
             if(tick==155) {
-                check(screen.popupRetainedPixels()==0,"closing popup releases cropped backing");
+                check(screen.diagnostics().popupRetainedPixels()==0,"closing popup releases cropped backing");
                 check(!overlayPointerBlocked,"native overlay pointer state restored on close");
                 clickThroughMinecraft(client,"row-choice-0");
             }
@@ -171,7 +171,7 @@ final class PopupAuditTest {
                 check(screen.stringValue("row-value-0","").equals("b"),"virtual-row popup selection updates consumer state");
             }
             if(tick==165) {
-                check(screen.popupRetainedPixels()==0,"virtual-row popup backing released after selection");
+                check(screen.diagnostics().popupRetainedPixels()==0,"virtual-row popup backing released after selection");
                 client.getWindow().setWindowed(originalWidth,originalHeight);
                 System.out.println("[PopupTest] complete "+(failed?"FAIL":"PASS")+" checks="+checks);client.stop();
             }

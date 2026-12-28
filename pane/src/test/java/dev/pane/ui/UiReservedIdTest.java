@@ -10,8 +10,8 @@ final class UiReservedIdTest {
         withContext(ui -> {
             for (String id : List.of("dialog-confirm", "dialog-cancel", "dialog-body", "dialog-backdrop",
                     "menu:large:option-1", "menu-body:large", "toast-dismiss:notice")) {
-                assertThrows(IllegalArgumentException.class, () -> ui.hit(id,"consumer",0,0,20,20), id);
-                assertThrows(IllegalArgumentException.class, () -> ui.hit(id,"consumer",0,0,0,0), id);
+                assertThrows(IllegalArgumentException.class, () -> ui.clickArea(id,"consumer",0,0,20,20), id);
+                assertThrows(IllegalArgumentException.class, () -> ui.clickArea(id,"consumer",0,0,0,0), id);
                 assertThrows(IllegalArgumentException.class, () -> ui.tooltip(id,"tip",0,0,20,20), id);
             }
         });
@@ -21,16 +21,16 @@ final class UiReservedIdTest {
             assertThrows(IllegalArgumentException.class, () -> ui.textField("dialog-confirm","key","",0,0,100,"",20));
             assertThrows(IllegalArgumentException.class, () -> ui.slider("dialog-body","number",0,0,100,0));
             assertThrows(IllegalArgumentException.class, () -> ui.withTransform(UiTransform.identity().rotate(10),0,0,
-                child -> child.hit("dialog-cancel","action",0,0,20,20)));
-            assertThrows(IllegalArgumentException.class, () -> ui.withTranslation(10,10, child -> child.hit("menu:x:y","action",0,0,20,20)));
-            assertThrows(IllegalArgumentException.class, () -> ui.virtualList("list",new UiRect(0,0,100,80),2,30,0,
-                (row,item) -> row.hit("toast-dismiss:x","action",0,item.bounds().y(),20,20)));
+                child -> child.clickArea("dialog-cancel","action",0,0,20,20)));
+            assertThrows(IllegalArgumentException.class, () -> ui.withTranslation(10,10, child -> child.clickArea("menu:x:y","action",0,0,20,20)));
+            assertThrows(IllegalArgumentException.class, () -> ui.list("list",new UiRect(0,0,100,80),2,30,0,
+                (row,item) -> row.clickArea("toast-dismiss:x","action",0,item.bounds().y(),20,20)));
         });
     }
     @Test void preservesOrdinaryIdsAndArbitraryActionNames() {
         withContext(ui -> {
             for (String id : List.of("confirm", "dialog-confirm-custom", "my:menu", "menu:settings", "toast", ""))
-                assertDoesNotThrow(() -> ui.hit(id,"dialog-confirm",0,0,20,20));
+                assertDoesNotThrow(() -> ui.clickArea(id,"dialog-confirm",0,0,20,20));
         });
     }
     private void withContext(java.util.function.Consumer<UiContext> painter) {

@@ -1,10 +1,8 @@
 package dev.pane.ui;
 
-/** Typed alternative to the source-compatible three-string {@link UiEventListener}. */
+/** Receives everything a player does on a screen: actions, changed values, submitted fields and page switches. */
 @FunctionalInterface
 public interface UiEventHandler {
-    /** Ignores every event. */
-    UiEventHandler NONE = event -> {};
-    /** Receives one event from the screen. */
-    void onEvent(UiEvent event);
+    /** Receives one event together with the screen it came from. */
+    void onEvent(UiScreen screen, UiEvent event);
 }

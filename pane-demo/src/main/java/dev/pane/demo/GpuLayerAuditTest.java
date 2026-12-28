@@ -32,7 +32,7 @@ final class GpuLayerAuditTest {
                                 g.roundRect(0xFF5B9BE3, 60, 70, 180, 90, 12);
                                 g.text(label, 78, 100, 16, 0xFFFFFFFF, Font.BOLD);
                             });
-                        ui.virtualList("rows", new UiRect(20, 200, 260, 120), 6, 36, 4, (row, item) ->
+                        ui.list("rows", new UiRect(20, 200, 260, 120), 6, 36, 4, (row, item) ->
                             row.gpuLayer("row-" + item.index(), item.bounds(), 1, UiTransform.identity(), 200, UiEasing.EASE_OUT,
                                 g -> g.roundRect(0xFF2A3440, item.bounds().x(), item.bounds().y(), item.bounds().width(), item.bounds().height(), 6)));
                     })).build());
@@ -42,33 +42,33 @@ final class GpuLayerAuditTest {
             if (screen.paintCount() == 0) return;
             tick++;
             if (tick == 20) {
-                rasters = screen.gpuLayerRasterCount();
+                rasters = screen.diagnostics().gpuLayerRasterCount();
                 paints = screen.paintCount();
                 check(rasters == 1, "layer content rasterized once; virtual-row layers draw in place");
                 screen.setValue("moved", true);
             }
             if (tick == 22) {
                 check(screen.paintCount() == paints + 1, "new target costs exactly one page paint");
-                check(screen.gpuLayerRasterCount() == rasters, "retargeting does not re-rasterize content");
-                frames = screen.performanceSnapshot().frameCount();
+                check(screen.diagnostics().gpuLayerRasterCount() == rasters, "retargeting does not re-rasterize content");
+                frames = screen.diagnostics().performanceSnapshot().frameCount();
                 capture(client, "gpu-layer-moving");
             }
             if (tick == 30) {
                 check(screen.paintCount() == paints + 1, "animation frames repaint nothing on the CPU");
-                check(screen.performanceSnapshot().frameCount() > frames, "frames kept presenting during the animation");
+                check(screen.diagnostics().performanceSnapshot().frameCount() > frames, "frames kept presenting during the animation");
             }
             if (tick == 40) {
                 check(screen.paintCount() == paints + 1, "settled layer stays cached");
-                check(screen.gpuLayerRasterCount() == rasters, "settled layer kept its texture");
+                check(screen.diagnostics().gpuLayerRasterCount() == rasters, "settled layer kept its texture");
                 capture(client, "gpu-layer-moved");
                 screen.setValue("label", "Updated");
             }
             if (tick == 44) {
-                check(screen.gpuLayerRasterCount() == rasters + 1, "new revision re-rasterizes once");
+                check(screen.diagnostics().gpuLayerRasterCount() == rasters + 1, "new revision re-rasterizes once");
                 screen.setValue("moved", false);
             }
             if (tick == 60) {
-                check(screen.gpuLayerRasterCount() == rasters + 1, "returning home does not re-rasterize");
+                check(screen.diagnostics().gpuLayerRasterCount() == rasters + 1, "returning home does not re-rasterize");
                 capture(client, "gpu-layer-home");
                 finished = true;
                 System.out.println("[GpuLayerTest] complete " + (failed ? "FAIL" : "PASS") + " checks=" + checks);

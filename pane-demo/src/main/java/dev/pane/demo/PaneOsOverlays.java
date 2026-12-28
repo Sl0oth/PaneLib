@@ -82,7 +82,7 @@ final class PaneOsOverlays {
 
     private static void grid(UiContext ui, Look look, float w, float h) {
         UiCanvas g = ui.canvas();
-        ui.hit("apps:bg", "apps", 0, 0, w, h);
+        ui.clickArea("apps:bg", "apps", 0, 0, w, h);
         float sw = 260, sx = (w - sw) / 2, sy = PaneOsShowcase.MENU_H + 40;
         g.liquidGlass(sx, sy, sw, 32, 16, look.clear().withTint(0x26FFFFFF).withShadow(0));
         PaneOsArt.symbol(g, "search", sx + 18, sy + 16, 13, 0xCCFFFFFF);

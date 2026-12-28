@@ -101,7 +101,7 @@ an alternate order. Include a scroll viewport's id if that modal owns a scroll r
 opened by an eligible trigger may navigate their own popup items.
 
 The normal `UiScreenOptions.onKey` and `onClick` handlers are bypassed while a custom scope is
-active. Use scoped Pane controls and the ordinary event listener for modal actions. This avoids
+active. Use scoped Pane controls and the ordinary event handler for modal actions. This avoids
 running old application-wide background shortcuts; arbitrary custom keyboard handlers are not
 automatically scoped. `focusScopeId()` exposes the active scope for application-owned integration.
 
@@ -185,7 +185,7 @@ Dropdowns initially focus the stored choice whether opened with a mouse or keybo
 
 Tab and Shift-Tab visit controls registered by an ordinary `ui.scroll` painter, including off-screen ones. Focusing a control scrolls its ancestors from inner to outer to reveal it, without animating past intermediate controls. Pointer targets remain clipped. Input and activation work immediately after focus, even before the next paint. Controls outside the declared content extent, hidden layers, and modal-blocked controls remain excluded. Keep control ids unique and stable. Declare a `contentHeight` that covers every control completely; a control extending past that extent cannot be fully revealed.
 
-Virtual lists only register their painted rows. A consumer controls selection across unpainted virtual rows using `scrollVirtualItemIntoView`; Tab does not materialize every row in a large virtual list.
+Virtual lists only register their painted rows. A consumer controls selection across unpainted virtual rows using `scrollToItem`; Tab does not materialize every row in a large virtual list.
 
 Textareas wrap at Unicode line-break opportunities, keeping ordinary words intact. Oversized words fall back to whole grapheme boundaries, even when a cluster is wider than the viewport. Explicit newlines and whitespace remain in the value. At a soft boundary, End uses the end of the preceding visual line and Home uses the current visual line; pointer placement preserves that distinction. Right/Left move a grapheme rather than spending a keypress switching visual sides. End includes any trailing spaces at the shared wrap boundary, and Shift-End selects them. Text inserted there uses that logical position and may reflow onto the next visual line.
 
@@ -277,7 +277,7 @@ document). Built-in controls describe themselves in Minecraft's own words: "Save
 Enter to activate", "Checkbox: Snap to grid. ON", "Volume: 50% slider", "Name edit box: Sl0oth",
 "Audio tab. Selected tab 2 out of 3". Password fields never speak their characters. A dialog speaks
 its title, message and focused button; toasts are spoken as they appear; a control in a
-`virtualList` row is spoken as that row of the whole list. A focused text field or area is read
+list row is spoken as that row of the whole list. A focused text field or area is read
 with the text it had when focus arrived, so typing is not read back after every key; moving focus
 away and back reads its current text.
 

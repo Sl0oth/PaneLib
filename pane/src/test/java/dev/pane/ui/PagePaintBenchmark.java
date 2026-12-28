@@ -63,7 +63,7 @@ public final class PagePaintBenchmark {
         canvas.fill(0xFF101318, 0, 0, 180, LAYOUT_H);
         for (int i = 0; i < 8; i++) {
             ui.button("nav-" + i, "Section " + i, "page:" + i, 12, 60 + i * 34, 156, 28,
-                i == 0 ? UiContext.ButtonStyle.PRIMARY : UiContext.ButtonStyle.GHOST, UiContext.Shape.ROUNDED);
+                i == 0 ? UiButtonRole.PRIMARY : UiButtonRole.GHOST, UiCorners.ROUNDED);
         }
         canvas.text("Settings overview", 200, 18, 18, theme.text(), Font.BOLD, theme.fontFamily());
         canvas.wrappedText("Every control here is drawn from code and cached on the GPU between changes. "
@@ -81,9 +81,9 @@ public final class PagePaintBenchmark {
             ui.progress(x + 14, y + 82, 172, 6, i / 5.0);
             UiIcon.values()[i].draw(canvas, theme.text(), x + 172, y + 12, 14, 1.4F);
         }
-        ui.button("primary", "Save changes", "save", 200, 360, 120, 30, UiContext.ButtonStyle.PRIMARY, UiContext.Shape.PILL);
-        ui.button("secondary", "Cancel", "cancel", 330, 360, 90, 30, UiContext.ButtonStyle.SECONDARY, UiContext.Shape.SOFT);
-        ui.iconButton("search", UiIcon.SEARCH, "search", 430, 360, 30, UiContext.ButtonStyle.SECONDARY, UiContext.Shape.ROUNDED);
+        ui.button("primary", "Save changes", "save", 200, 360, 120, 30, UiButtonRole.PRIMARY, UiCorners.PILL);
+        ui.button("secondary", "Cancel", "cancel", 330, 360, 90, 30, UiButtonRole.SECONDARY, UiCorners.SOFT);
+        ui.iconButton("search", UiIcon.SEARCH, "search", 430, 360, 30, UiButtonRole.SECONDARY, UiCorners.ROUNDED);
         ui.checkbox("check", "check", "Remember this choice", 480, 366, 160, true);
         ui.radio("radio-a", "radio", "a", "Option A", 650, 366, 80, true);
         ui.radio("radio-b", "radio", "b", "Option B", 740, 366, 80, false);

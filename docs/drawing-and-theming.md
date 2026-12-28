@@ -203,7 +203,7 @@ float lift = 2 * hover;
 
 ui.withTranslation(-lift, -lift, moved -> {
     drawCard(moved.canvas(), card);
-    moved.hit(card.id(), "open-card:" + card.id(), x, y, width, height);
+    moved.clickArea(card.id(), "open-card:" + card.id(), x, y, width, height);
 });
 ```
 
@@ -238,7 +238,7 @@ float lift = ui.animate("project-lift", ui.hovered("project"), 140) * 3;
 ui.withTranslation(0, -lift, moved -> {
     moved.canvas().roundRect(card, x, y, width, height, 10);
     moved.nativeSlot("project-item", x + 24, y + 30, 64, 64);
-    moved.hit("project", "open-project", x, y, width, height);
+    moved.clickArea("project", "open-project", x, y, width, height);
     moved.tooltip("project", "Open this project");
 });
 ```
@@ -256,12 +256,12 @@ This is a ceiling, not a forced allocation. PaneLib still targets the physical f
 uses the smallest surface that satisfies the current layout, display density, and configured cap.
 
 Ordinary scroll animation does not upload that whole surface. PaneLib clips rasterization to the
-affected viewport and uploads full-width scanline bands covering its affected rows. `virtualList` goes further for long,
+affected viewport and uploads full-width scanline bands covering its affected rows. `ui.list` goes further for long,
 fixed-height result sets: a bounded GPU row atlas moves independently from the page surface, and
 only newly visible or explicitly invalidated rows are partially uploaded.
 
 Call `screen.invalidate()` only when external mod data used by the page or many rows changes. For
-one async list result, use `screen.invalidateVirtualItem(listId, index)`. Both are safe from an
+one async list result, use `screen.invalidateItem(listId, index)`. Both are safe from an
 asynchronous completion thread; `invalidateWhenComplete(stage)` wires a page request directly.
 PaneLib already invalidates itself for its controls, navigation, overlays, and finite animations.
 Do not call `invalidate()` every client tick. See [Minecraft integration](minecraft-integration.md)
@@ -453,7 +453,7 @@ var menuStyle = UiMenuStyle.builder()
     .background(0xFF18191C).text(0xFFDCDDDE).highlight(0xFF5865F2)
     .borderWidth(0).radius(6).rowRadius(4).rowInset(3).build();
 ui.menuButton("server", "Server", 20, 20, 180, 32,
-    UiContext.ButtonStyle.GHOST, UiContext.Shape.ROUNDED,
+    UiButtonRole.GHOST, UiCorners.ROUNDED,
     List.of(new UiMenuItem("settings", "Server Settings", "settings")), menuStyle);
 ```
 

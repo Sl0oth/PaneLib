@@ -66,7 +66,7 @@ class UiScrollEndTest {
             var context=context(image,g,state,hits,nativeBounds);
             context.scroll("chat",new UiRect(10,10,100,80),300,sc->{
                 sc.canvas().fill(0xFFFF8800,20,280,30,20);
-                sc.hit("last","last",20,280,30,20);sc.nativeSlot("last-item",20,280,18,18);
+                sc.clickArea("last","last",20,280,30,20);sc.nativeSlot("last-item",20,280,18,18);
             });
             assertEquals(220,state.offsets.get("chat"));
             assertEquals(0xFFFF8800,image.getRGB(25,65));
@@ -79,9 +79,9 @@ class UiScrollEndTest {
         try {
             var state=new UiInteractionState();var context=context(image,g,state,new ArrayList<>(),new HashMap<>());
             var painted=new ArrayList<Integer>();state.scrollEnds.request("rows");
-            context.virtualList("rows",new UiRect(0,0,100,80),0,20,0,UiScrollFollow.WHEN_AT_END,(row,item)->fail());
+            context.list("rows",new UiRect(0,0,100,80),0,20,0,UiScrollFollow.WHEN_AT_END,(row,item)->fail());
             assertEquals(0,state.offsets.get("rows"));
-            context.virtualList("rows",new UiRect(0,0,100,80),1000,20,0,UiScrollFollow.WHEN_AT_END,(row,item)->painted.add(item.index()));
+            context.list("rows",new UiRect(0,0,100,80),1000,20,0,UiScrollFollow.WHEN_AT_END,(row,item)->painted.add(item.index()));
             assertEquals(19920,state.offsets.get("rows"));assertTrue(painted.contains(999));assertTrue(painted.size()<=6);
         } finally {g.dispose();}
     }

@@ -25,11 +25,11 @@ shown above stores a value between the supplied minimum and maximum and returns 
 with `ui.selected(key, value)` or `ui.stringValue(key, fallback)`.
 
 PaneLib's internal state actions are isolated. Consumer actions may contain text such as
-`page:`, `toggle:`, or `menu:` without colliding with built-in controls. Prefer the typed event
-constructor when starting a new mod:
+`page:`, `toggle:`, or `menu:` without colliding with built-in controls. One handler can receive
+everything that happens on a screen:
 
 ```java
-UiScreen.create(document, nativeOverlay, (screen, event) -> {
+UiScreen.create(document, (screen, event) -> {
     if (event.type() == UiEventType.VALUE && event.key().equals("volume")) {
         setVolume(event.numberValue(0.5));
     }
@@ -44,7 +44,8 @@ screen.onAction("save", owner -> save(owner.stringValue("name", "Player")));
 screen.onChange("volume", owner -> setVolume(owner.numberValue("volume", 50)));
 ```
 
-Most controls have a short form where one string is both id and state key, and `button`,
+Most controls have a short form where one string is both id and state key (or, for a button, its
+action: `ui.button("save", "Save", x, y, 88, 32)`), and `button`,
 `textField` and `dropdown` accept a `UiRect`, such as a cell from a layout:
 
 ```java
@@ -117,7 +118,7 @@ UiScreen.of("Options", ui -> {
     ui.button("save", "Save", "save", save);
     int count = OPTIONS.paint(ui, "rows", column.spacer(8).rest(), filter);
     if (count == 0) ui.canvas().text("No matches", save.x(), save.bottom() + 16, 12, ui.theme().mutedText());
-}).bindSettings(file, OPTIONS)
+}).settings(file, OPTIONS)
   .onChange("filter", s -> s.scrollTo("rows", 0))
   .onAction("save", s -> { if (s.saveSettings()) s.onClose(); })
   .open();
@@ -132,14 +133,14 @@ derived keys of colour pickers and steppers. Use one properties file per writer.
 ### Large galleries and game menus
 
 A grid divides the viewport into columns and gives each cell a flat item index.
-`virtualGrid` only asks for visible rows and a small margin around them. Draw each item
+`ui.list` with a grid only asks for visible rows and a small margin around them. Draw each item
 inside the supplied bounds. Use stable ids and read interactive state from the row context.
 
 ```java
 UiScreen.of("Gallery", ui -> {
     UiRect viewport = ui.content().inset(20);
     UiGrid grid = ui.responsiveGrid(viewport, 140, 96, 8);
-    ui.virtualGrid("cards", grid, 5000, (row, item) -> {
+    ui.list("cards", grid, 5000, (row, item) -> {
         String id = "card-" + item.index();
         row.button(id, "Card " + (item.index() + 1), id, item.bounds().inset(3));
     });
@@ -147,7 +148,7 @@ UiScreen.of("Gallery", ui -> {
 ```
 
 `grid.rows(count)` includes a partial last row. For a composited grid, pass
-`grid.rowOf(index)` to `scrollVirtualItemIntoView` or `invalidateVirtualItem` as the row number.
+`grid.rowOf(index)` to `scrollToItem` or `invalidateItem` as the row number.
 Recompute the grid on resize. The underlying list shares one cleared CPU image and upload
 buffer across rows per layer. The GPU atlas retains their pixels. Do not retain a row canvas.
 
@@ -156,6 +157,9 @@ shortcuts take priority over arrow movement. A mod with its own controller input
 `screen.focusDirection(UiDirection.DOWN)`. PaneLib does not poll a controller.
 Use `room.centered(580, 400)` for a capped panel, `room.fitAspect(16F / 9)` for a preview,
 or `room.align(UiHudPlacement.Anchor.BOTTOM_RIGHT, 160, 40)` for a corner action.
+
+See [RidgelineShowcase](../pane-demo/src/main/java/dev/pane/demo/RidgelineShowcase.java)
+for a working selection, pinning, resizing, settings and keyboard example.
 
 ### A custom settings layout
 
@@ -166,6 +170,10 @@ Use `UiSettings.QUERY` for the search field, pass the result to
 `UiSettings.CANCEL` and `UiSettings.SAVE` as button actions. Reserve those IDs for the editor.
 Read values from the editing context to draw a live preview without modifying the parent.
 The callback runs once after a successful save and before the editor closes.
+
+[RidgelineSettings](../pane-demo/src/main/java/dev/pane/demo/RidgelineSettings.java) shows
+how to combine a custom footer, live illustration, search and scrollable rows. Its fonts
+and artwork live entirely in the demo JAR.
 
 ### Saved settings
 
@@ -244,15 +252,15 @@ ui.scrollHorizontal("gallery", new UiRect(x, y, 400, 120), cards.size() * 130, s
     for (int i = 0; i < cards.size(); i++) drawCard(strip, cards.get(i), x + i * 130, y);
 });
 
-ui.variableList("chat", viewport, messages.size(), i -> messages.get(i).height(), 6, (row, item) ->
+ui.list("chat", viewport, messages.size(), i -> messages.get(i).height(), 6, (row, item) ->
     drawMessage(row, messages.get(item.index()), item.bounds()));
 ```
 
 The wheel scrolls a sideways region when the pointer is over it and no vertical region is; a
 trackpad's sideways swipe, or Shift with the wheel, always does. Nest it with `ui.scroll` to move
-both ways. `variableList` asks for every row's height on each paint, so return cached measurements.
+both ways. A list given a height function asks for every row's height on each paint, so return cached measurements.
 It paints the rows in view and one past each edge, so Tab walks through the whole list, and it
-paints with the page; `virtualList` remains the faster choice when every row is the same height.
+paints with the page; one fixed height remains the faster choice when every row is the same.
 
 ### Scroll position API
 
@@ -314,7 +322,7 @@ The existing overloads default to `UiScrollFollow.NONE`. The same optional polic
 virtual lists, whose empty state now registers a zero extent:
 
 ```java
-ui.virtualList("log", viewport, entries.size(), 24, 2,
+ui.list("log", viewport, entries.size(), 24, 2,
     UiScrollFollow.WHEN_AT_END, (row, item) -> paintEntry(row, entries.get(item.index())));
 ```
 
@@ -442,14 +450,14 @@ ui.scroll("settings", viewport, form.contentHeight(), page -> {
 });
 ```
 
-For long, fixed-height data sets, use `virtualList`. PaneLib keeps a bounded set of visible and
+For long lists, use `ui.list`; it handles 10,000 rows and more. When every row has the same height, PaneLib keeps a bounded set of visible and
 overscan rows in one GPU atlas. A scroll frame changes their GPU positions without rerasterizing
 the page chrome, and only newly exposed or changed rows upload pixels. All rows move through one
 shared fractional GPU transform, so text baselines and separators keep constant spacing instead of
 independently rounding up or down. Guard pixels around each atlas slot prevent cross-row filtering:
 
 ```java
-ui.virtualList("servers", viewport, servers.size(), 42, 1, (list, item) -> {
+ui.list("servers", viewport, servers.size(), 42, 1, (list, item) -> {
     ServerEntry server = servers.get(item.index());
     paintServerRow(list, item.bounds(), server);
 });
@@ -460,11 +468,11 @@ When asynchronous data changes one row, invalidate that row rather than the scre
 ```java
 fetchPing(server).whenComplete((ping, error) -> {
     if (error == null) server.setPing(ping);
-    screen.invalidateVirtualItem("servers", rowIndex);
+    screen.invalidateItem("servers", rowIndex);
 });
 ```
 
-`invalidateVirtualItem` is safe from a network or image-loading thread. A visible row is
+`invalidateItem` is safe from a network or image-loading thread. A visible row is
 rerasterized and partially uploaded; an off-screen row is painted later if it enters the viewport.
 Use `screen.invalidate()` only when the change affects page chrome, layout, or many rows.
 
@@ -473,9 +481,9 @@ math or starting a second scrolling implementation:
 
 ```java
 selectedIndex = Math.max(0, Math.min(servers.size() - 1, selectedIndex + direction));
-screen.scrollVirtualItemIntoView("servers", selectedIndex);
-screen.invalidateVirtualItem("servers", previousIndex);
-screen.invalidateVirtualItem("servers", selectedIndex);
+screen.scrollToItem("servers", selectedIndex);
+screen.invalidateItem("servers", previousIndex);
+screen.invalidateItem("servers", selectedIndex);
 ```
 
 Tune scroll distance and finite smoothing once for the document:
@@ -492,8 +500,8 @@ restart the animation or accumulate a delayed post-release jump. During kinetic 
 keeps moving hit targets current, suppresses pointless hover flicker across passing rows, and
 restores the correct hover when motion settles.
 
-`retainedTextureAllocationCount()`, `virtualAtlasAllocationCount()`, and
-`virtualRowBufferAllocationCount()` are test diagnostics. Their deltas should all remain zero while
+`screen.diagnostics()` holds counters for profiling and tests, such as
+`retainedTextureAllocationCount()` and `virtualRowBufferAllocationCount()`. Their deltas should all remain zero while
 a warmed virtual list scrolls; normal screen opening and resizing are allowed to allocate.
 
 For a responsive card collection, the parameters after the bounds are minimum cell width, row
@@ -667,7 +675,7 @@ the screen, and choose above or below the anchor so they do not cover the contro
 The default delay is 450ms. Set it per document; use `0` for an immediate tooltip.
 
 PaneLib composites the tooltip from a small retained overlay texture. Showing or hiding one does
-not repaint the page or move a `virtualList` row between raster paths, so row text remains
+not repaint the page or move a list row between raster paths, so row text remains
 pixel-stable through hover.
 
 ```java
@@ -681,7 +689,7 @@ Call `tooltip` after the control it describes:
 
 ```java
 ui.button("sync", "Sync now", "sync", x, y, 88, 30,
-    UiContext.ButtonStyle.PRIMARY, UiContext.Shape.ROUNDED);
+    UiButtonRole.PRIMARY, UiCorners.ROUNDED);
 ui.tooltip("sync", "Check for updates now.");
 ```
 
@@ -696,14 +704,14 @@ ui.tooltip("connection-dot", "Connected to the local server.", x + 3, y + 3, 14,
 ## Menus
 
 `menuButton` gives a normal-looking button a native popup menu. The popup anchors to the button,
-stays inside the screen, and its item action is delivered through the usual `UiEventListener`.
+stays inside the screen, and its item action is delivered through the usual event handler.
 It closes after a choice, when the user clicks away, or when they press Escape.
 When a menu was opened with the mouse, those dismissals also clear its mouse focus ring. A
 keyboard-opened menu keeps focus on its trigger so the player can continue navigating by keyboard.
 
 ```java
 ui.menuButton("waypoint-actions", "Actions", x, y, 82, 30,
-    UiContext.ButtonStyle.SECONDARY, UiContext.Shape.PILL,
+    UiButtonRole.SECONDARY, UiCorners.PILL,
     List.of(
         new UiMenuItem("copy", "Copy coordinates", "copy-waypoint"),
         new UiMenuItem("share", "Share with party", "share-waypoint")
@@ -817,11 +825,11 @@ showcase contains the live example.
 
 `dialogButton` opens a native modal confirmation dialog from an ordinary-looking button. While it
 is open, it sits above the page and receives pointer input first. Confirm and cancel actions use
-your normal `UiEventListener`; Escape and clicking the backdrop use the cancel action.
+your normal event handler; Escape and clicking the backdrop use the cancel action.
 
 ```java
 ui.dialogButton("delete-profile", "Delete", x, y, 76, 30,
-    UiContext.ButtonStyle.DANGER, UiContext.Shape.PILL,
+    UiButtonRole.DANGER, UiCorners.PILL,
     new UiDialog(
         "Delete this profile?",
         "This cannot be undone.",
@@ -939,22 +947,10 @@ screen.toast(new UiToast(
 ));
 ```
 
-When actions inside the event handler need to show a toast, keep the screen as a field on the
-controller that opens it:
+The handler receives the screen, so an action can show a toast directly:
 
 ```java
-private UiScreen screen;
-
-void open() {
-    screen = new UiScreen(document, overlays, this::handleUiEvent);
-    Minecraft.getInstance().gui.setScreen(screen);
-}
-
-void handleUiEvent(UiEvent event) {
-    if (event.type() == UiEventType.ACTION && event.key().equals("save")) {
-        screen.toast(UiToast.builder("saved", "Saved").build());
-    }
-}
+screen.onAction("save", owner -> owner.toast(UiToast.builder("saved", "Saved").build()));
 ```
 
 The three-argument constructor uses a three-second duration. Durations are clamped between 250ms
@@ -1010,7 +1006,7 @@ NativeOverlayRenderer overlays = nativeUi -> {
     nativeUi.entity("player-preview", Minecraft.getInstance().player);
 };
 
-UiScreen screen = new UiScreen(document, overlays, event -> handle(event));
+UiScreen screen = UiScreen.create(document, overlays, (owner, event) -> handle(event));
 ```
 
 The ids passed to `item` and `entity` must match slots painted by `ui.nativeSlot`. `player(...)`
@@ -1076,7 +1072,7 @@ use the bare overload.
 Fixed settings ignore the pointer. `.followPointer(true)` adds bounded head tracking without
 repainting the retained UI; menus/dialogs/custom focus scopes suspend tracking while they block
 background interaction. Missing/hidden/zero-size slots submit nothing. Draws contribute to
-`performanceSnapshot().nativeEntityCount()`. Native overlays use rectangular clipping and cannot
+`diagnostics().performanceSnapshot().nativeEntityCount()`. Native overlays use rectangular clipping and cannot
 inherit rounded Canvas clips; partially scrolled slots follow the existing hide policy.
 
 No quaternion, render-state object, raw graphics call or GUI-scale conversion belongs in the

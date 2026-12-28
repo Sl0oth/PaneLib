@@ -55,7 +55,7 @@ final class EaseOfUseAuditTest {
             ui.withTransform(UiTransform.identity().translate(660, 100).rotate(90), 0, 0, group -> group.slider("tilt", 0, 0, 120, 0, 100, 0));
             ui.withTransform(UiTransform.identity().translate(420, 300).scale(1.25F), 0, 0, group -> group.textField("nick", "Nickname", 0, 0, 120, ""));
             feedRows = 0; feedFirst = -1;
-            ui.variableList("feed", new UiRect(420, 90, 200, 200), 400, i -> 18 + 9 * (i % 5), 4, (row, item) -> {
+            ui.list("feed", new UiRect(420, 90, 200, 200), 400, i -> 18 + 9 * (i % 5), 4, (row, item) -> {
                 if (feedFirst < 0) feedFirst = item.index();
                 feedRows++;
                 row.card(item.bounds().x(), item.bounds().y(), item.bounds().width() - 8, item.bounds().height());

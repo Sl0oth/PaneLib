@@ -124,22 +124,22 @@ public final class NativeTextAuditTest {
                         ui.canvas().fill(0xFF1D5C39,30,160,420,44);ui.nativeSlot("covered",35,170,400,20);
                         ui.nativeOverlayLayer("cover",30,160,420,44);
                         ui.nativeSlot("modal-under",ui.width()/2-100,ui.height()/2-10,200,20);
-                        ui.dialogButton("dialog","Open dialog",30,230,140,28,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED,
+                        ui.dialogButton("dialog","Open dialog",30,230,140,28,UiButtonRole.PRIMARY,UiCorners.ROUNDED,
                             new UiDialog("Native text ordering","The dialog covers the red native label below it.","Done","done","Cancel","cancel"));
                     })).build(),o->{o.text("screen",TITLE);o.text("partial","must not escape");o.text("covered","COVERED NATIVE TEXT");
-                        o.text("modal-under","NATIVE UNDER MODAL",PLAIN.color(0xFFFF0000));},UiEventListener.NONE);
+                        o.text("modal-under","NATIVE UNDER MODAL",PLAIN.color(0xFFFF0000));},null,null);
                 c.gui.setScreen(screen);advance(600);}
-            case 18->{check(screen.nativeTextCount()==3,"world-free UiScreen draws text and hides partially clipped native slots");
+            case 18->{check(screen.diagnostics().nativeTextCount()==3,"world-free UiScreen draws text and hides partially clipped native slots");
                 check(c.level==null&&c.player==null,"font screen needs no world or player");capture(c,"vanilla-font-screen");
-                layouts=screen.nativeTextLayoutCount();paints=screen.paintCount();advance(500);}
-            case 19->{check(screen.nativeTextLayoutCount()==layouts&&screen.paintCount()==paints,"world-free stable labels do not remeasure or repaint");
+                layouts=screen.diagnostics().nativeTextLayoutCount();paints=screen.paintCount();advance(500);}
+            case 19->{check(screen.diagnostics().nativeTextLayoutCount()==layouts&&screen.paintCount()==paints,"world-free stable labels do not remeasure or repaint");
                 screen.focus("dialog");screen.keyPressed(new KeyEvent(257,0,0));advance(400);}
-            case 20->{check(screen.openDialogId().isPresent()&&screen.nativeTextCount()==3,"native text continues submitting beneath an open dialog");
+            case 20->{check(screen.openDialogId().isPresent()&&screen.diagnostics().nativeTextCount()==3,"native text continues submitting beneath an open dialog");
                 capture(c,"vanilla-font-modal");var b=screen.regionBounds("dialog-body").orElseThrow();
                 System.out.println("[NativeTextModal] x="+b.x()+" y="+b.y()+" w="+b.width()+" h="+b.height());
                 screen.keyPressed(new KeyEvent(256,0,0));advance(300);}
-            case 21->{check(screen.openDialogId().isEmpty()&&screen.nativeTextCount()==3,"closing dialog restores unobstructed native labels");
-                c.gui.setScreen(new TitleScreen());check(screen.nativeTextCount()==0,"screen removal clears text diagnostics");
+            case 21->{check(screen.openDialogId().isEmpty()&&screen.diagnostics().nativeTextCount()==3,"closing dialog restores unobstructed native labels");
+                c.gui.setScreen(new TitleScreen());check(screen.diagnostics().nativeTextCount()==0,"screen removal clears text diagnostics");
                 c.getResourcePackRepository().removePack("file/pane-font-audit");
                 System.out.println("[NativeTextTest] complete "+(failed?"FAIL":"PASS")+" checks="+checks);stage=99;c.stop();}
         }

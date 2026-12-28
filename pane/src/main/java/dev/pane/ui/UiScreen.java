@@ -65,7 +65,8 @@ public class UiScreen extends Screen {
     private long minecraftTextureRevision = UiCanvas.minecraftTextureRevision();
     private final UiDocument document;
     private final NativeOverlayRenderer nativeOverlay;
-    private final UiEventListener eventListener;
+    private final UiEventHandler eventHandler;
+    private final Diagnostics diagnostics = new Diagnostics();
     private final Map<String, java.util.function.Consumer<UiScreen>> actionHandlers = new HashMap<>();
     private final Map<String, java.util.function.Consumer<UiScreen>> changeHandlers = new HashMap<>();
     private java.nio.file.Path settingsFile;
@@ -76,8 +77,6 @@ public class UiScreen extends Screen {
     private final Map<String, Object> state = new HashMap<>();
     private final Map<String, UiAnimationClock.State> animations = new HashMap<>();
     private Set<String> rootAnimationIds=Set.of();
-    /** Retained animation states for the current page and cached virtual rows; client-thread diagnostic. */
-    public int animationStateCount(){return animations.size();}
     private void pruneAnimations() {
         var retained=new HashSet<>(rootAnimationIds);
         for(var layer:virtual.layers.values())for(var row:layer.rows.values())retained.addAll(row.animationIds);
@@ -102,10 +101,6 @@ public class UiScreen extends Screen {
     private final UiToastOverlay toastOverlay = new UiToastOverlay();
 
     private final UiBlurScratch dialogBlurScratch = new UiBlurScratch();
-    /** Temporary blur image allocations; separate from GPU texture allocations. */
-    public long dialogBlurAllocations() { return dialogBlurScratch.allocations; }
-    /** Pixels the dialog backdrop blur keeps allocated between paints. */
-    public long dialogBlurRetainedPixels() { return dialogBlurScratch.retainedPixels(); }
     private UiRetainedTexture popupSurface;
     private UiRect popupLayoutBounds;
     private int popupBackdrop;
@@ -118,8 +113,6 @@ public class UiScreen extends Screen {
     private boolean dialogHitsStale;
     private record DialogLayoutKey(UiDialogRequest request,int width,int height,float quality,long fontRevision) { }
     private long dialogLayoutCount;
-    /** Dialog text measurements since this screen was created; scrolling/focus do not rewrap copy. */
-    public long dialogLayoutCount(){return dialogLayoutCount;}
     /** Current built-in dialog copy viewport, if a dialog is laid out. */
     public Optional<UiScrollSnapshot> dialogScrollSnapshot() {
         return openDialogId==null||dialogLayout==null?Optional.empty():Optional.of(new UiScrollSnapshot(openDialogId,
@@ -137,14 +130,6 @@ public class UiScreen extends Screen {
         return openDialogId != null && (id.equals("dialog-confirm") || id.equals("dialog-cancel") || id.equals("dialog-body") || id.equals("dialog-backdrop"))
             || openMenuId != null && (id.startsWith("menu:" + openMenuId + ":") || id.equals(menuBodyId()));
     }
-    /** Pixels uploaded by cropped menu/dialog surfaces since this screen opened. */
-    public long popupUploadPixels() { return popupUploadPixels; }
-    /** Current cropped popup backing area; zero after cleanup. */
-    public long popupRetainedPixels() { return popupSurface == null ? 0 : popupSurface.pixels.length; }
-
-    /** Pixels uploaded by the independent toast overlay since this screen opened. */
-    public long toastUploadPixels() { return toastOverlay.uploadPixels; }
-
     private UiRetainedTexture surface;
     private GpuSampler surfaceSampler;
     private int surfaceWidth;
@@ -300,36 +285,21 @@ public class UiScreen extends Screen {
         invalidate();
     }
 
-    /** A screen for {@code document} with no native overlay, no event listener and default options. */
+    /** A screen for {@code document} with no native overlay, no event handler and default options. */
     public UiScreen(UiDocument document) {
-        this(document, NativeOverlayRenderer.NONE, UiEventListener.NONE, UiScreenOptions.defaults());
+        this(document, null, null, null);
     }
 
-    /** A screen that draws Minecraft content through {@code nativeOverlay} and reports actions to {@code eventListener}. */
-    public UiScreen(UiDocument document, NativeOverlayRenderer nativeOverlay,
-                    UiEventListener eventListener) {
-        this(document, nativeOverlay, eventListener, UiScreenOptions.defaults());
-    }
-
-    /** As the three-argument constructor, with explicit screen options such as a parent screen. */
-    public UiScreen(UiDocument document, NativeOverlayRenderer nativeOverlay,
-                    UiEventListener eventListener, UiScreenOptions options) {
-        this(document, nativeOverlay, eventListener, options, null);
-    }
-
-    private UiScreen(UiDocument document, NativeOverlayRenderer nativeOverlay,
-                     UiEventListener eventListener, UiScreenOptions options, UiScreenEventHandler handler) {
+    /**
+     * A screen with everything chosen: Minecraft content drawn through {@code nativeOverlay}, a handler for
+     * its events and its options. Any of the three may be null for none. Subclasses use this one;
+     * otherwise {@link #create(UiDocument, UiEventHandler)} is shorter.
+     */
+    public UiScreen(UiDocument document, NativeOverlayRenderer nativeOverlay, UiEventHandler handler, UiScreenOptions options) {
         super(Component.literal(document.title()));
         this.document = Objects.requireNonNull(document, "document");
         this.nativeOverlay = nativeOverlay == null ? NativeOverlayRenderer.NONE : nativeOverlay;
-        UiEventListener listener = handler == null ? (eventListener == null ? UiEventListener.NONE : eventListener)
-            : (kind, key, value) -> handler.onEvent(this, new UiEvent(UiEventType.fromWire(kind), key, value));
-        this.eventListener = (kind, key, value) -> {
-            listener.onEvent(kind, key, value);
-            var handlers = "action".equals(kind) ? actionHandlers : "value".equals(kind) ? changeHandlers : null;
-            var chosen = handlers == null ? null : handlers.get(key);
-            if (chosen != null) chosen.accept(this);
-        };
+        this.eventHandler = handler;
         this.options = options == null ? UiScreenOptions.defaults() : options;
         createdAtNanos = System.nanoTime();
         pageId = document.initialPageId();
@@ -340,33 +310,32 @@ public class UiScreen extends Screen {
         interactions.controlShape = document.controlShape().orElse(null);
     }
 
-    /** Creates a screen with a typed event callback. */
-    public UiScreen(UiDocument document, NativeOverlayRenderer nativeOverlay,
-                    UiEventHandler eventHandler) {
-        this(document, nativeOverlay, eventHandler, UiScreenOptions.defaults());
+    /** Tells the screen's handler, then the {@link #onAction} or {@link #onChange} handler for {@code key}. */
+    private void emit(UiEventType type, String key, String value) {
+        if (eventHandler != null) eventHandler.onEvent(this, new UiEvent(type, key, value));
+        var handlers = type == UiEventType.ACTION ? actionHandlers : type == UiEventType.VALUE ? changeHandlers : null;
+        var chosen = handlers == null ? null : handlers.get(key);
+        if (chosen != null) chosen.accept(this);
     }
 
-    /** Creates a screen with typed events plus parent, backdrop, raw-input, and close options. */
-    public UiScreen(UiDocument document, NativeOverlayRenderer nativeOverlay,
-                    UiEventHandler eventHandler, UiScreenOptions options) {
-        this(document, nativeOverlay, eventHandler == null ? UiEventListener.NONE
-            : (kind, key, value) -> eventHandler.onEvent(new UiEvent(UiEventType.fromWire(kind), key, value)), options);
+    /** A screen whose events go to {@code handler}. */
+    public static UiScreen create(UiDocument document, UiEventHandler handler) {
+        return new UiScreen(document, null, handler, null);
     }
 
-    /** Creates a screen whose typed callback receives its owner. Existing constructors remain supported. */
-    public static UiScreen create(UiDocument document, NativeOverlayRenderer overlay,
-                                  UiScreenEventHandler handler, UiScreenOptions options) {
-        return new UiScreen(document, overlay, UiEventListener.NONE, options, handler);
-    }
-
-    /** Creates a screen with no native overlay whose actions are handled through {@link #onAction}. */
+    /** A screen with explicit options, whose actions are handled through {@link #onAction}. */
     public static UiScreen create(UiDocument document, UiScreenOptions options) {
-        return new UiScreen(document, NativeOverlayRenderer.NONE, UiEventListener.NONE, options);
+        return new UiScreen(document, null, null, options);
     }
 
-    /** Creates an owner-aware screen with default lifecycle options. */
-    public static UiScreen create(UiDocument document, NativeOverlayRenderer overlay, UiScreenEventHandler handler) {
-        return create(document, overlay, handler, UiScreenOptions.defaults());
+    /** A screen that also draws Minecraft items, entities or text through {@code overlay}. */
+    public static UiScreen create(UiDocument document, NativeOverlayRenderer overlay, UiEventHandler handler) {
+        return new UiScreen(document, overlay, handler, null);
+    }
+
+    /** As {@link #create(UiDocument, NativeOverlayRenderer, UiEventHandler)}, with explicit options such as a parent screen. */
+    public static UiScreen create(UiDocument document, NativeOverlayRenderer overlay, UiEventHandler handler, UiScreenOptions options) {
+        return new UiScreen(document, overlay, handler, options);
     }
 
     /**
@@ -385,14 +354,16 @@ public class UiScreen extends Screen {
             .page(new UiPage("main", title, "", chosen.accent(), painter)).build();
         Minecraft client = Minecraft.getInstance();
         Screen current = client == null ? null : client.gui.screen();
-        return new UiScreen(document, NativeOverlayRenderer.NONE, UiEventListener.NONE,
-            UiScreenOptions.builder().parent(current).build());
+        return create(document, UiScreenOptions.builder().parent(current).build());
     }
 
     /** Builds the screen of {@link #of(String, UiPainter)} and shows it. Call on the client thread. */
     public static UiScreen open(String title, UiPainter painter) {
         return of(title, painter).open();
     }
+
+    /** Counters and timings for profiling and tests; a mod's own screens don't need them. */
+    public Diagnostics diagnostics() { return diagnostics; }
 
     /** Shows this screen and returns it. Call on the client thread. */
     public UiScreen open() {
@@ -438,7 +409,7 @@ public class UiScreen extends Screen {
     }
 
     /** Loads the form's declared keys, replacing invalid file values with their declared defaults. */
-    public UiScreen bindSettings(java.nio.file.Path file, UiSettings form) {
+    public UiScreen settings(java.nio.file.Path file, UiSettings form) {
         Objects.requireNonNull(file, "file");
         return loadSettings(file, Objects.requireNonNull(form, "form").defaults(), form);
     }
@@ -668,7 +639,7 @@ public class UiScreen extends Screen {
      * Opens a native confirmation dialog from code, for prompts no button opens: a delete chosen
      * from a menu, or a request that arrives while the screen is open. It looks and behaves exactly
      * like one from {@link UiContext#dialogButton}: focus starts on Cancel, Escape and the backdrop
-     * cancel, and the chosen action arrives through the usual event listener. Nothing happens while
+     * cancel, and the chosen action arrives through the usual event handler. Nothing happens while
      * another dialog is open. Safe to call from worker threads.
      */
     public void showDialog(String id, UiDialog dialog) {
@@ -707,68 +678,10 @@ public class UiScreen extends Screen {
             && scrollMotions.isEmpty() && toastOverlay.isEmpty() && tooltipRevealAt == 0;
     }
 
-    /** CPU raster plus upload time for the latest retained repaint. */
-    public long lastPaintDurationNanos() { return lastPaintDurationNanos; }
-
-    /** Viewport-only retained repaints completed by the screen. */
-    public int partialPaintCount() { return partialPaintCount; }
-
-    /** Number of texture pixels uploaded by the latest repaint. */
-    public int lastUploadPixelCount() { return lastUploadPixelCount; }
-
-    /** Current retained texture width in physical pixels. A resize diagnostic. */
-    public int surfacePixelWidth() { return surfaceWidth; }
-
-    /** Current retained texture height in physical pixels. A resize diagnostic. */
-    public int surfacePixelHeight() { return surfaceHeight; }
-
-    /** Frames where a virtual list moved entirely by GPU composition, without repainting the page surface. */
-    public long gpuScrollFrameCount() { return gpuScrollFrameCount; }
-
-    /** Whether virtual rows are currently being composed independently from the retained page. */
-    public boolean virtualCompositionActive() { return virtual.active; }
-
-    /** Individual virtual rows rasterized since this screen opened. */
-    public long virtualRowRasterCount() { return virtual.rowRasterCount; }
-
-    /** Total row-texture pixels uploaded since this screen opened. */
-    public long virtualRowUploadPixels() { return virtual.rowUploadPixels; }
-
-    /** CPU raster plus upload time of the most recently refreshed virtual row. */
-    public long lastVirtualRowPaintNanos() { return virtual.lastRowPaintNanos; }
-
-    /** Diagnostic count of non-transparent pixels produced by the most recently rasterized row. */
-    public int lastVirtualRowNonTransparentPixels() { return virtual.lastRowNonTransparentPixels; }
-
-    /** Retained page and tooltip GPU textures allocated since this screen opened. */
-    public long retainedTextureAllocationCount() {
-        return retainedTextureAllocationCount + toastOverlay.allocations + tooltipOverlay.allocations + gpuLayers.allocations;
-    }
-
-    /** GPU layer contents rasterized since this screen opened; animation frames add none. */
-    public long gpuLayerRasterCount() { return gpuLayers.rasterCount; }
-
-    /** Liquid glass lenses reused because nothing behind them changed, and lenses computed. Diagnostics. */
-    public long glassLensReuseCount() { return glassCache.hits; }
-    /** Glass, frost and shadow results computed rather than reused, since this screen opened. Diagnostics. */
-    public long glassLensRenderCount() { return glassCache.misses; }
-
-    /** Virtual-list GPU atlases allocated since this screen opened. */
-    public long virtualAtlasAllocationCount() { return virtual.atlasAllocations; }
-
-    /** Reusable CPU row buffers allocated since this screen opened. */
-    public long virtualRowBufferAllocationCount() { return virtual.rowBufferAllocations; }
-
     /** First row currently intersecting a composited virtual-list viewport. */
     public int virtualFirstVisible(String listId) {
         UiVirtualLists.Layer layer = virtual.layers.get(listId);
         return layer == null ? -1 : layer.request.firstVisible(layer.offset());
-    }
-
-    /** Number of rows currently cached for a composited virtual list, including bounded overscan. */
-    public int virtualCachedRows(String listId) {
-        UiVirtualLists.Layer layer = virtual.layers.get(listId);
-        return layer == null ? 0 : layer.rows.size();
     }
 
     /**
@@ -776,7 +689,7 @@ public class UiScreen extends Screen {
      * consumer-owned arrow-key selection without duplicating PaneLib's viewport calculations.
      * Returns {@code false} only when the list or index is not currently valid.
      */
-    public boolean scrollVirtualItemIntoView(String listId, int index) {
+    public boolean scrollToItem(String listId, int index) {
         UiVirtualLists.Layer layer = virtual.layers.get(listId);
         if (layer == null || index < 0 || index >= layer.request.itemCount) return false;
         double current = layer.offset();
@@ -800,10 +713,10 @@ public class UiScreen extends Screen {
     }
 
     /** Repaints one data row without invalidating the page chrome or neighboring rows. */
-    public void invalidateVirtualItem(String listId, int index) {
+    public void invalidateItem(String listId, int index) {
         Minecraft client = Minecraft.getInstance();
         if (client != null && !client.isSameThread()) {
-            client.execute(() -> invalidateVirtualItem(listId, index));
+            client.execute(() -> invalidateItem(listId, index));
             return;
         }
         UiVirtualLists.Layer layer = virtual.layers.get(listId);
@@ -1116,7 +1029,7 @@ public class UiScreen extends Screen {
     private void closeModal(UiInteractionState.Modal modal) {
         Object previous = state.put(modal.key, false);
         repaintForKey(modal.key);
-        if (!Boolean.FALSE.equals(previous)) eventListener.onEvent("value", modal.key, "false");
+        if (!Boolean.FALSE.equals(previous)) emit(UiEventType.VALUE, modal.key, "false");
     }
 
     private Optional<UiHitRegion> keyboardRegion(String id) {
@@ -1208,7 +1121,7 @@ public class UiScreen extends Screen {
         tooltipOverlay.dirty = true;
         hoverDirty = true;
         startTransition(210);
-        eventListener.onEvent("page", pageId, "");
+        emit(UiEventType.PAGE, pageId, "");
     }
 
     /**
@@ -1499,16 +1412,6 @@ public class UiScreen extends Screen {
         publishDiagnostics(now);
     }
 
-    /** Native text submissions in the latest rendered frame, not glyph count. */
-    public int nativeTextCount() { return lastNativeTextCount; }
-    /** Cumulative native line measurements; stable labels reuse cached layout. */
-    public long nativeTextLayoutCount() { return nativeText.layouts(); }
-
-    /** Latest render counters and timings without enabling listener callbacks. Dirty-request counters require profiling. */
-    public UiPerformanceSnapshot performanceSnapshot() {
-        return snapshot(System.nanoTime());
-    }
-
     private void publishDiagnostics(long now) {
         if (options.performanceDiagnostics() == UiPerformanceDiagnostics.NONE) return;
         // Bound callbacks even during continuous repainting; logging must not amplify a stall.
@@ -1524,7 +1427,7 @@ public class UiScreen extends Screen {
             idleRepaintCount, dirtyRequestCount, dirtyRectangleCount, dirtyRequestedPixels,
             lastDirtyPixels, surfacePixels, lastRasterNanos, lastUploadNanos, lastCompositeNanos,
             lastNativeOverlayNanos, lastNativeItemCount, lastNativeEntityCount,
-            activeCustomAnimationIds.size(), retainedTextureAllocationCount(), virtual.atlasAllocations,
+            activeCustomAnimationIds.size(), diagnostics.retainedTextureAllocationCount(), virtual.atlasAllocations,
             virtual.rowBufferAllocations);
     }
 
@@ -1622,7 +1525,7 @@ public class UiScreen extends Screen {
                 // As in Minecraft's own controls, a click while listening binds that mouse button.
                 int code = UiKeyNames.mouse(event.button());
                 Object previous = state.put(key, code);
-                if (!Objects.equals(previous, code)) eventListener.onEvent("value", key, Integer.toString(code));
+                if (!Objects.equals(previous, code)) emit(UiEventType.VALUE, key, Integer.toString(code));
                 return true;
             }
             // A click ends listening for a key; on the binding itself that is all it does.
@@ -1887,7 +1790,7 @@ public class UiScreen extends Screen {
             capturingKey = null;
             Object previous = state.put(key, code);
             repaintForKey(key);
-            if (!Objects.equals(previous, code)) eventListener.onEvent("value", key, Integer.toString(code));
+            if (!Objects.equals(previous, code)) emit(UiEventType.VALUE, key, Integer.toString(code));
             return true;
         }
         if (event.key() == GLFW.GLFW_KEY_ESCAPE && openDialogId != null) {
@@ -1967,7 +1870,7 @@ public class UiScreen extends Screen {
         hoverDirty = true;
         if (action == null) return;
         if (!action.startsWith(UiContext.INTERNAL_ACTION_PREFIX)) {
-            eventListener.onEvent("action", action, "");
+            emit(UiEventType.ACTION, action, "");
             return;
         }
         action = internalBody(action);
@@ -1980,14 +1883,14 @@ public class UiScreen extends Screen {
             if (openDialogId == null) return;
             String eventAction = action.substring(DIALOG_CONFIRM_PREFIX.length());
             closeDialog(false);
-            eventListener.onEvent("action", eventAction, "");
+            emit(UiEventType.ACTION, eventAction, "");
             return;
         }
         if (action.startsWith(DIALOG_CANCEL_PREFIX)) {
             if (openDialogId == null) return;
             String eventAction = action.substring(DIALOG_CANCEL_PREFIX.length());
             closeDialog(false);
-            eventListener.onEvent("action", eventAction, "");
+            emit(UiEventType.ACTION, eventAction, "");
             return;
         }
         if (action.startsWith(TOAST_DISMISS_PREFIX)) {
@@ -2023,11 +1926,11 @@ public class UiScreen extends Screen {
                     String value = body.substring(split + 1);
                     Object previous = state.put(key, value);
                     requestFullRepaint();
-                    if (!Objects.equals(previous, value)) eventListener.onEvent("value", key, value);
+                    if (!Objects.equals(previous, value)) emit(UiEventType.VALUE, key, value);
                 }
                 return;
             }
-            eventListener.onEvent("action", itemAction, "");
+            emit(UiEventType.ACTION, itemAction, "");
             return;
         }
         if (action.startsWith("keybind:") || action.startsWith("mousebind:")) {
@@ -2046,7 +1949,7 @@ public class UiScreen extends Screen {
             double next = Math.clamp(minimum + Math.rint((current + delta - minimum) / step) * step, minimum, maximum);
             Object previous = state.put(key, next);
             repaintForKey(key);
-            if (!Objects.equals(previous, next)) eventListener.onEvent("value", key, Double.toString(next));
+            if (!Objects.equals(previous, next)) emit(UiEventType.VALUE, key, Double.toString(next));
             return;
         }
         if (action.startsWith("page:")) {
@@ -2061,7 +1964,7 @@ public class UiScreen extends Screen {
                 String value = body.substring(split + 1);
                 state.put(key, value);
                 repaintForKey(key);
-                eventListener.onEvent("value", key, value);
+                emit(UiEventType.VALUE, key, value);
             }
             return;
         }
@@ -2080,7 +1983,7 @@ public class UiScreen extends Screen {
             boolean value = !(state.get(key) instanceof Boolean bool && bool);
             state.put(key, value);
             repaintForKey(key);
-            eventListener.onEvent("value", key, Boolean.toString(value));
+            emit(UiEventType.VALUE, key, Boolean.toString(value));
             return;
         }
     }
@@ -2152,7 +2055,7 @@ public class UiScreen extends Screen {
     private void setSliderValue(SliderRange range, double value) {
         Object previous = state.put(range.key(), value);
         if (previous instanceof Number number && number.doubleValue() == value) return;
-        eventListener.onEvent("value", range.key(), Double.toString(value));
+        emit(UiEventType.VALUE, range.key(), Double.toString(value));
         repaintForKey(range.key());
     }
 
@@ -2260,7 +2163,7 @@ public class UiScreen extends Screen {
         focus(null); pendingFocus = dialogRestore; dialogRestore = null; resolvePendingFocus();
         requestFullRepaint();
         hoverDirty = true;
-        if (cancelled && request != null) eventListener.onEvent("action", request.dialog().cancelAction(), "");
+        if (cancelled && request != null) emit(UiEventType.ACTION, request.dialog().cancelAction(), "");
     }
 
     private void dismissToast(String id) {
@@ -2395,7 +2298,7 @@ public class UiScreen extends Screen {
                 for (var source : layer.rows.get(current.index()).hits) {
                     if (!source.id().equals(focusedId)) continue;
                     var target = direction.nearest(source, next.hits, this::focusAllowed);
-                    if (target != null && scrollVirtualItemIntoView(current.listId(), index)) return focus(target.id());
+                    if (target != null && scrollToItem(current.listId(), index)) return focus(target.id());
                 }
             }
         }
@@ -2516,7 +2419,7 @@ public class UiScreen extends Screen {
                 restored.ifPresent(edit -> {
                     revealEditorCaret(input.id());
                     state.put(input.key(), edit.value()); textUpstream = false; textCursor = edit.cursor(); textAnchor = edit.anchor();
-                    eventListener.onEvent("value", input.key(), edit.value()); requestFullRepaint();
+                    emit(UiEventType.VALUE, input.key(), edit.value()); requestFullRepaint();
                 });
             }
             return true;
@@ -2604,7 +2507,7 @@ public class UiScreen extends Screen {
                 replaceTextSelection(input, "\n");
                 return true;
             }
-            eventListener.onEvent("submit", input.key(), value);
+            emit(UiEventType.SUBMIT, input.key(), value);
             return true;
         }
         return false;
@@ -2622,7 +2525,7 @@ public class UiScreen extends Screen {
     /** Caret and selection are painted only inside their editor and are not visible to painters. */
     private void repaintTextInput(UiInputRegion input) {
         UiVirtualLists.RowKey key = input == null ? null : virtual.rowOf(input.id());
-        if (key != null) invalidateVirtualItem(key.listId(), key.index());
+        if (key != null) invalidateItem(key.listId(), key.index());
         else requestPartialRepaint(input == null ? null : input.bounds());
     }
 
@@ -2660,7 +2563,7 @@ public class UiScreen extends Screen {
         else history.record(before, after);
         committedGeneration = committing ? imeGeneration : -1;
         state.put(input.key(), next);
-        eventListener.onEvent("value", input.key(), next);
+        emit(UiEventType.VALUE, input.key(), next);
         // A declared repaint scope for the value repaints only its region; otherwise the page.
         repaintForKey(input.key());
     }
@@ -2789,7 +2692,7 @@ public class UiScreen extends Screen {
         if(controlIds!=null)for(String id:controlIds) {
             UiVirtualLists.RowKey key=virtual.rowOf(id);
             if(key!=null) {
-                invalidateVirtualItem(key.listId(),key.index());
+                invalidateItem(key.listId(),key.index());
                 if(duration>0)animatedVirtualRows.add(key);
             }
         }
@@ -3069,7 +2972,7 @@ public class UiScreen extends Screen {
         if (openDialogId == null) dialogBlurScratch.clear();
         // A colour its sliders changed is announced under its own key, once the page is consistent again.
         if (!interactions.live.valueChanges.isEmpty())
-            for (String key : List.copyOf(interactions.live.valueChanges)) eventListener.onEvent("value", key, stringValue(key, ""));
+            for (String key : List.copyOf(interactions.live.valueChanges)) emit(UiEventType.VALUE, key, stringValue(key, ""));
         lastRasterNanos = System.nanoTime() - paintStarted;
         long uploadStarted = System.nanoTime();
         if (partial) upload(pixelRegion);
@@ -3491,4 +3394,73 @@ public class UiScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return options.pauseGame(); }
     @Override public boolean isInGameUi() { return true; }
+
+    /** What the renderer has done so far. These describe the current implementation and may change in any release. */
+    public final class Diagnostics {
+        private Diagnostics() { }
+
+        /** Retained animation states for the current page and cached virtual rows; client-thread diagnostic. */
+        public int animationStateCount(){return animations.size();}
+        /** Temporary blur image allocations; separate from GPU texture allocations. */
+        public long dialogBlurAllocations() { return dialogBlurScratch.allocations; }
+        /** Pixels the dialog backdrop blur keeps allocated between paints. */
+        public long dialogBlurRetainedPixels() { return dialogBlurScratch.retainedPixels(); }
+        /** Dialog text measurements since this screen was created; scrolling/focus do not rewrap copy. */
+        public long dialogLayoutCount(){return dialogLayoutCount;}
+        /** Pixels uploaded by cropped menu/dialog surfaces since this screen opened. */
+        public long popupUploadPixels() { return popupUploadPixels; }
+        /** Current cropped popup backing area; zero after cleanup. */
+        public long popupRetainedPixels() { return popupSurface == null ? 0 : popupSurface.pixels.length; }
+        /** Pixels uploaded by the independent toast overlay since this screen opened. */
+        public long toastUploadPixels() { return toastOverlay.uploadPixels; }
+        /** CPU raster plus upload time for the latest retained repaint. */
+        public long lastPaintDurationNanos() { return lastPaintDurationNanos; }
+        /** Viewport-only retained repaints completed by the screen. */
+        public int partialPaintCount() { return partialPaintCount; }
+        /** Number of texture pixels uploaded by the latest repaint. */
+        public int lastUploadPixelCount() { return lastUploadPixelCount; }
+        /** Current retained texture width in physical pixels. A resize diagnostic. */
+        public int surfacePixelWidth() { return surfaceWidth; }
+        /** Current retained texture height in physical pixels. A resize diagnostic. */
+        public int surfacePixelHeight() { return surfaceHeight; }
+        /** Frames where a virtual list moved entirely by GPU composition, without repainting the page surface. */
+        public long gpuScrollFrameCount() { return gpuScrollFrameCount; }
+        /** Whether virtual rows are currently being composed independently from the retained page. */
+        public boolean virtualCompositionActive() { return virtual.active; }
+        /** Individual virtual rows rasterized since this screen opened. */
+        public long virtualRowRasterCount() { return virtual.rowRasterCount; }
+        /** Total row-texture pixels uploaded since this screen opened. */
+        public long virtualRowUploadPixels() { return virtual.rowUploadPixels; }
+        /** CPU raster plus upload time of the most recently refreshed virtual row. */
+        public long lastVirtualRowPaintNanos() { return virtual.lastRowPaintNanos; }
+        /** Diagnostic count of non-transparent pixels produced by the most recently rasterized row. */
+        public int lastVirtualRowNonTransparentPixels() { return virtual.lastRowNonTransparentPixels; }
+        /** Retained page and tooltip GPU textures allocated since this screen opened. */
+        public long retainedTextureAllocationCount() {
+            return retainedTextureAllocationCount + toastOverlay.allocations + tooltipOverlay.allocations + gpuLayers.allocations;
+        }
+        /** GPU layer contents rasterized since this screen opened; animation frames add none. */
+        public long gpuLayerRasterCount() { return gpuLayers.rasterCount; }
+        /** Liquid glass lenses reused because nothing behind them changed, and lenses computed. Diagnostics. */
+        public long glassLensReuseCount() { return glassCache.hits; }
+        /** Glass, frost and shadow results computed rather than reused, since this screen opened. Diagnostics. */
+        public long glassLensRenderCount() { return glassCache.misses; }
+        /** Virtual-list GPU atlases allocated since this screen opened. */
+        public long virtualAtlasAllocationCount() { return virtual.atlasAllocations; }
+        /** Reusable CPU row buffers allocated since this screen opened. */
+        public long virtualRowBufferAllocationCount() { return virtual.rowBufferAllocations; }
+        /** Number of rows currently cached for a composited virtual list, including bounded overscan. */
+        public int virtualCachedRows(String listId) {
+            UiVirtualLists.Layer layer = virtual.layers.get(listId);
+            return layer == null ? 0 : layer.rows.size();
+        }
+        /** Native text submissions in the latest rendered frame, not glyph count. */
+        public int nativeTextCount() { return lastNativeTextCount; }
+        /** Cumulative native line measurements; stable labels reuse cached layout. */
+        public long nativeTextLayoutCount() { return nativeText.layouts(); }
+        /** Latest render counters and timings without enabling listener callbacks. Dirty-request counters require profiling. */
+        public UiPerformanceSnapshot performanceSnapshot() {
+            return snapshot(System.nanoTime());
+        }
+    }
 }

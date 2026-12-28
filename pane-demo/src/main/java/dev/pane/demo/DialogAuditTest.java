@@ -19,15 +19,15 @@ final class DialogAuditTest {
     private static final UiDialog DELETE=new UiDialog("Delete script?","notes.py will be deleted. This cannot be undone.",
         "Delete","delete","Keep","keep",UiDialogStyle.builder().confirmBackground(0xFF8C3A33).confirmText(0xFFFFFFFF).build());
     private UiScreen create() {
-        return new UiScreen(UiDocument.builder("Dialog audit").scaling(UiScaling.fixed())
+        return UiScreen.create(UiDocument.builder("Dialog audit").scaling(UiScaling.fixed())
             .page(new UiPage("main","Main","",0xFF55AAFF,ui -> {
                 ui.canvas().fill(ui.theme().background(),0,0,ui.width(),ui.height());
-                ui.dialogButton("open","Open",20,20,90,28,UiContext.ButtonStyle.PRIMARY,UiContext.Shape.ROUNDED,
+                ui.dialogButton("open","Open",20,20,90,28,UiButtonRole.PRIMARY,UiCorners.ROUNDED,
                     new UiDialog("Review this localized confirmation before continuing — ".repeat(4),
                         "Please review all details. "+"LongUnbreakableToken".repeat(20)+"\n"+"More detailed explanation.\n".repeat(50),
                         "Änderungen endgültig bestätigen und dauerhaft übernehmen", "confirm",
                         "Abbrechen und zur vorherigen Ansicht zurückkehren", "cancel"));
-            })).build(),NativeOverlayRenderer.NONE,event -> { if(event.type()==UiEventType.ACTION) actions.add(event.key()); });
+            })).build(),(owner,event)-> { if(event.type()==UiEventType.ACTION) actions.add(event.key()); });
     }
     void tick(Minecraft client) {
         try {
@@ -48,11 +48,11 @@ final class DialogAuditTest {
                 check(body.x()>=0&&body.y()>=0&&body.right()<=screen.rasterQuality().layoutWidth()&&body.bottom()<=screen.rasterQuality().layoutHeight(),"dialog stays inside viewport");
                 Screenshot.grab(client.gameDirectory,"audit-responsive-dialog.png",client.gameRenderer.mainRenderTarget(),1,m->{});
                 check(screen.focusedId().orElse("").equals("dialog-cancel"),"dialog defaults keyboard focus to Cancel");
-                beforePaint=screen.paintCount();beforeScroll=screen.popupUploadPixels();
+                beforePaint=screen.paintCount();beforeScroll=screen.diagnostics().popupUploadPixels();
                 screen.mouseScrolled(body.centerX()/screen.layoutScale(),body.centerY()/screen.layoutScale(),0,-3);
             }
             if(tick==20) {
-                check(screen.popupUploadPixels()>beforeScroll,"wheel reveals overflowing dialog copy");
+                check(screen.diagnostics().popupUploadPixels()>beforeScroll,"wheel reveals overflowing dialog copy");
                 check(screen.dialogScrollSnapshot().orElseThrow().offset()>0,"dialog scroll offset advances");
                 check(screen.paintCount()==beforePaint,"scrolling dialog copy does not repaint page");
                 key(GLFW.GLFW_KEY_END,0);
@@ -82,7 +82,7 @@ final class DialogAuditTest {
                 check(Collections.frequency(actions,"confirm")==1,"Confirm fires once before repaint");
             }
             if(tick==40) {
-                check(screen.dialogScrollSnapshot().isEmpty()&&screen.popupRetainedPixels()==0,"closing clears dialog layout and surface");
+                check(screen.dialogScrollSnapshot().isEmpty()&&screen.diagnostics().popupRetainedPixels()==0,"closing clears dialog layout and surface");
                 click("open");
             }
             if(tick==42||tick==60) {
@@ -96,20 +96,20 @@ final class DialogAuditTest {
             }
             if(tick==55)click("open");
             if(tick==65) {
-                beforeScroll=screen.popupUploadPixels();beforePaint=screen.paintCount();
+                beforeScroll=screen.diagnostics().popupUploadPixels();beforePaint=screen.paintCount();
                 var b=screen.regionBounds("dialog-cancel").orElseThrow();screen.mouseClicked(eventAt(b.centerX(),b.centerY()),false);
             }
             if(tick==70) {
-                check(screen.popupUploadPixels()>beforeScroll,"pressed visual state invalidates popup cache");
+                check(screen.diagnostics().popupUploadPixels()>beforeScroll,"pressed visual state invalidates popup cache");
                 check(screen.paintCount()==beforePaint,"dialog press does not repaint background");
                 var b=screen.dialogScrollSnapshot().orElseThrow().viewport();screen.mouseMoved(b.centerX()/screen.layoutScale(),b.centerY()/screen.layoutScale());
             }
             if(tick==75) {
-                beforeScroll=screen.popupUploadPixels();var b=screen.dialogScrollSnapshot().orElseThrow().viewport();
+                beforeScroll=screen.diagnostics().popupUploadPixels();var b=screen.dialogScrollSnapshot().orElseThrow().viewport();
                 screen.mouseReleased(eventAt(b.centerX(),b.centerY()));
             }
             if(tick==80) {
-                check(screen.popupUploadPixels()>beforeScroll,"release outside clears cached pressed appearance");
+                check(screen.diagnostics().popupUploadPixels()>beforeScroll,"release outside clears cached pressed appearance");
                 check(screen.openDialogId().isPresent(),"dragging off an action cancels activation");
                 key(GLFW.GLFW_KEY_ESCAPE,0);
                 // A dialog opened from code, as for a delete chosen from a menu.
